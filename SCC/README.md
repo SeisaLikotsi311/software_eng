@@ -135,29 +135,6 @@ Patterns to apply:
 
 Patterns to leave for later unless they appear naturally: Singleton, Adapter, Proxy, Chain of Responsibility.
 
-## Suggested build order
-
-Day 1:
-
-- Maven project skeleton
-- Domain classes
-- Flat plan and a hard-coded sample run
-- Printed statement
-
-Day 2:
-
-- Tiered and quota plans
-- Plan factory
-- Console menu
-- Statement builder
-
-Day 3:
-
-- Bonus decorators
-- Observers for payroll and manager notices
-- Sample run that demonstrates each plan
-- Short notes in this README on where each principle and pattern lives in the code
-
 ## Done when
 
 - The sample month can be calculated with each of the three plans
