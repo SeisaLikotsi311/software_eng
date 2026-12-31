@@ -9,7 +9,7 @@ import java.math.RoundingMode;
  * <p>
  * This is the simplest {@link CommissionPlan}. It ignores the quota because
  * a flat rate does not change when a target is met. Tiered and quota plans
- * will be separate classes with the same interface.
+ * are separate classes with the same interface.
  */
 public final class FlatCommissionPlan implements CommissionPlan {
     public static final String CODE = "FLAT";
