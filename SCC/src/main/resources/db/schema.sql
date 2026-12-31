@@ -26,3 +26,10 @@ create table if not exists commission_statements (
     total_payout numeric(12, 2) not null,
     created_at timestamptz not null default now()
 );
+
+-- Supabase can expose tables in the public schema through its web API. With row level
+-- security on and no policies defined, that API can read and change nothing. The app is
+-- unaffected because it connects as the owner of these tables.
+alter table salespeople enable row level security;
+alter table deals enable row level security;
+alter table commission_statements enable row level security;

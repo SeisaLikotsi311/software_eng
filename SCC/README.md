@@ -46,8 +46,9 @@ Java 25 and Maven are available locally. The app should stay a small Maven conso
 | `Deal` | Closed sale: id, product, amount, close date, new-logo flag |
 | `CommissionPlan` | Rule that turns deals into base commission |
 | `Bonus` | Extra amount added after base commission |
-| `CommissionStatement` | Final result: deals, base pay, bonuses, total, notes |
-| `CommissionCalculator` | Orchestrates calculation for one salesperson and one month |
+| `CommissionStatement` | Final result: deal count, revenue, base pay, bonuses, total |
+| `CommissionCalculator` | Works out the payout for one salesperson and one month |
+| `PayoutService` | Closes a month: load, calculate, save, then publish |
 
 Sample month for development:
 
@@ -97,7 +98,9 @@ Sales Commission Calculator
 6. Exit
 ```
 
-The first working version can start with option 1 and a hard-coded sample month. Menu options can follow once calculation works.
+Option 1 uses the salesperson's own plan with both bonuses and ignores the settings below it. Option 5 uses the plan and bonuses chosen in options 2 to 4; until those are changed, that is the salesperson's own plan with no bonuses.
+
+The app always runs the sample salesperson and month. Every calculation is saved as a new row in `commission_statements`.
 
 Example statement:
 
@@ -112,7 +115,20 @@ Bonuses     : 1500.00
 Total payout: 6340.00
 ```
 
-Exact numbers will depend on the sample deals. The statement must show how the total was reached.
+This is what option 1 prints for the deals in `seed.sql`, followed by the payroll and sales manager notifications.
+
+## Running
+
+1. Copy `.env.example` to `.env` and fill in the database URL.
+2. Run `src/main/resources/db/schema.sql`, then `seed.sql`, in the Supabase SQL editor. Both can be run again safely.
+3. From the `SCC` folder:
+
+```
+export "$(grep '^SUPABASE_DB_URL=' .env)"
+mvn -q compile exec:java
+```
+
+Run the tests with `mvn test`. They use a temporary local Postgres and never contact Supabase.
 
 ## Design targets
 
@@ -122,7 +138,7 @@ SOLID:
 - **OCP**: add a new plan or bonus without editing the calculator
 - **LSP**: every `CommissionPlan` can stand in for the interface and return a usable amount
 - **ISP**: keep calculation, printing, and notification contracts small
-- **DIP**: the calculator depends on `CommissionPlan`, `Bonus`, and `Notifier` abstractions
+- **DIP**: the calculator depends on the `CommissionPlan` and `Bonus` abstractions, the payout service on the repository interfaces, and the publisher on `Notifier`
 
 Patterns to apply:
 
@@ -140,3 +156,20 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 - The statement shows revenue, base commission, bonuses, and total
 - Adding a fourth plan would mean a new class plus a factory entry, with no change to the calculator
 - This README names the classes that carry each applied principle and pattern
+
+## Where to find each principle and pattern
+
+| Principle | Classes |
+| --- | --- |
+| **SRP** | `Deal` holds data, `TieredCommissionPlan` holds a plan rule, `NewLogoBonus` holds a bonus rule, `StatementPrinter` handles layout, `PayrollNotifier` handles one notification |
+| **OCP** | `CommissionCalculator` works with any new `CommissionPlan` or `Bonus` without being edited |
+| **LSP** | `FlatCommissionPlan`, `TieredCommissionPlan`, and `QuotaCommissionPlan` accept the same inputs and return an amount rounded to cents |
+| **ISP** | `Notifier`, `Bonus`, `ConnectionFactory`, and the three repository interfaces have one method each |
+| **DIP** | `PayoutService` depends on `SalespersonRepository`, `DealRepository`, and `StatementRepository`; `SccApplication` supplies the JDBC versions |
+
+| Pattern | Classes |
+| --- | --- |
+| **Strategy** | `CommissionPlan` with its three plans; `Bonus` with `NewLogoBonus` and `TargetBonus` |
+| **Factory** | `CommissionPlanFactory` |
+| **Builder** | `CommissionStatement.Builder` |
+| **Observer** | `StatementPublisher` is the subject; `PayrollNotifier`, `SalesManagerNotifier`, and the `StatementPrinter` subscription are the observers |

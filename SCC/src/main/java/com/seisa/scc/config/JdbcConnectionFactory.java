@@ -10,12 +10,14 @@ import java.sql.SQLException;
  * <p>Repositories use this when they need to query or insert. The URL comes
  * from {@link DatabaseSettings}, including {@code sslmode=require}.
  */
-public final class JdbcConnectionFactory {
+public final class JdbcConnectionFactory implements ConnectionFactory {
     /**
      * Opens a new connection. The caller closes it.
      *
      * @throws SQLException when the database rejects the connection
+     * @throws IllegalStateException when the database URL is not configured
      */
+    @Override
     public Connection open() throws SQLException {
         return DriverManager.getConnection(DatabaseSettings.url());
     }

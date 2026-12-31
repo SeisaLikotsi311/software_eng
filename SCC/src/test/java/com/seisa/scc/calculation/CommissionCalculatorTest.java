@@ -1,6 +1,8 @@
 package com.seisa.scc.calculation;
 
 import com.seisa.scc.bonus.Bonus;
+import com.seisa.scc.bonus.NewLogoBonus;
+import com.seisa.scc.bonus.TargetBonus;
 import com.seisa.scc.domain.CommissionStatement;
 import com.seisa.scc.domain.Deal;
 import com.seisa.scc.domain.Salesperson;
@@ -66,6 +68,17 @@ class CommissionCalculatorTest {
         CommissionStatement statement =
                 calculate(new TieredCommissionPlan(), List.of(first, second));
 
+        assertEquals(new BigDecimal("1500.00"), statement.bonuses());
+        assertEquals(new BigDecimal("6340.00"), statement.totalPayout());
+    }
+
+    /** One new-logo deal pays 500 and meeting the quota pays 1,000, as in the README. */
+    @Test
+    void matchesTheReadmeStatementWithBothBonuses() {
+        CommissionStatement statement = calculate(
+                new TieredCommissionPlan(), List.of(new NewLogoBonus(), new TargetBonus()));
+
+        assertEquals(new BigDecimal("4840.00"), statement.baseCommission());
         assertEquals(new BigDecimal("1500.00"), statement.bonuses());
         assertEquals(new BigDecimal("6340.00"), statement.totalPayout());
     }
