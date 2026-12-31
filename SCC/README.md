@@ -21,7 +21,7 @@ The rules change more often than the rest of the app. A new plan, bonus, or noti
 In scope:
 
 - Console interaction
-- In-memory sample data
+- Postgres on Supabase for salespeople, deals, and saved statements
 - One salesperson run at a time
 - Three commission plans
 - Optional bonuses
@@ -30,7 +30,6 @@ In scope:
 
 Out of scope for this first version:
 
-- Database or file persistence
 - Web UI
 - Real payroll or email integration
 - Multi-currency
