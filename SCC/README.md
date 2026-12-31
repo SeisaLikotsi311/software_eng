@@ -107,9 +107,9 @@ Plan        : TIERED
 Month       : 2026-12
 Deals       : 4
 Revenue     : 62000.00
-Base        : 6740.00
+Base        : 4840.00
 Bonuses     : 1500.00
-Total payout: 8240.00
+Total payout: 6340.00
 ```
 
 Exact numbers will depend on the sample deals. The statement must show how the total was reached.
