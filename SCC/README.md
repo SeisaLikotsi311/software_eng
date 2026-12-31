@@ -2,7 +2,7 @@
 
 Console Java app that calculates a salesperson's monthly commission and prints a payout statement.
 
-This is project 1 in `software_eng`. The goal is to apply SOLID principles and a small set of design patterns in working code over 2–3 days.
+This is project 1 in `software_eng`.
 
 ## Idea
 
