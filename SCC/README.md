@@ -78,7 +78,7 @@ Each plan implements the same `CommissionPlan` interface. The calculator asks th
 
 ## Bonuses
 
-Bonuses wrap the current payout. They can be combined.
+Each bonus calculates its own amount, and the calculator adds the amounts to base commission. They can be combined.
 
 - **New-logo bonus**: `500` for each deal marked as a new logo
 - **Target bonus**: `1000` if monthly revenue meets or exceeds quota
@@ -126,13 +126,12 @@ SOLID:
 
 Patterns to apply:
 
-- **Strategy**: commission plans
+- **Strategy**: commission plans (one per run) and bonuses (zero or more per run)
 - **Factory**: create a plan from `FLAT`, `TIERED`, or `QUOTA`
-- **Decorator**: bonuses wrap the payout
 - **Builder**: assemble `CommissionStatement`
 - **Observer**: after calculation, notify payroll and the sales manager
 
-Patterns to leave for later unless they appear naturally: Singleton, Adapter, Proxy, Chain of Responsibility.
+Patterns to leave for later unless they appear naturally: Singleton, Adapter, Decorator, Proxy, Chain of Responsibility.
 
 ## Done when
 

@@ -17,6 +17,7 @@ Code should be open to extension but closed to modification.
 **Liskov Substitution**
 A child class should be able to do everything the parent class can do.
 The child class should be able to substitute its parent class without breaking the program.
+A child class must also keep the promises its parent makes: accept the same inputs, return the kind of result callers expect, and not throw unexpected errors.
 
 **Interface Segragation**
 If you write a bulky interface with a lot of methods, you also have to implement all those methods wherever they are used, even if the client does not have to use these methods.
