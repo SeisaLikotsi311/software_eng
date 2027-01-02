@@ -80,7 +80,8 @@ public final class ConsoleMenu {
         out.println();
         out.println("Sales Commission Calculator");
         out.println("1. Run sample month (own plan, both bonuses)");
-        out.println("2. Choose plan (FLAT, TIERED, QUOTA) [" + planLabel() + "]");
+        out.println("2. Choose plan (" + String.join(", ", plans.codes())
+                + ") [" + planLabel() + "]");
         out.println("3. Toggle new-logo bonus [" + onOff(newLogoBonus) + "]");
         out.println("4. Toggle target bonus [" + onOff(targetBonus) + "]");
         out.println("5. Calculate and print statement");

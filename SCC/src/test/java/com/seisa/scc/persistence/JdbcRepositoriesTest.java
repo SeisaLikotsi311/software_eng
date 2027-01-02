@@ -39,7 +39,7 @@ class JdbcRepositoriesTest {
     private static final YearMonth DECEMBER = YearMonth.of(2026, 12);
 
     private static EmbeddedPostgres postgres;
-    private static SalespersonRepository salespeople;
+    private static JdbcSalespersonRepository salespeople;
     private static DealRepository deals;
     private static StatementRepository statements;
 
@@ -82,6 +82,13 @@ class JdbcRepositoriesTest {
     @Test
     void returnsEmptyForUnknownSalesperson() {
         assertEquals(Optional.empty(), salespeople.findById("nobody"));
+    }
+
+    @Test
+    void listsEverySalespersonByName() {
+        List<String> names = salespeople.findAll().stream().map(Salesperson::name).toList();
+
+        assertEquals(List.of("Amina Dlamini", "Other Person"), names);
     }
 
     /** Also proves that other people's deals and neighbouring months are left out. */

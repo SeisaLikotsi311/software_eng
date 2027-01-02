@@ -12,6 +12,9 @@ import java.util.List;
  * matter, and neither do the month's revenue and quota.
  */
 public final class NewLogoBonus implements Bonus {
+    /** Code used to request this bonus from {@link BonusFactory}. */
+    public static final String CODE = "NEW_LOGO";
+
     /** Amount paid for each new-logo deal. */
     private static final BigDecimal AMOUNT_PER_DEAL = new BigDecimal("500.00");
 

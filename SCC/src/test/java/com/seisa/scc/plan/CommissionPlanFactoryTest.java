@@ -5,6 +5,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -36,6 +38,11 @@ class CommissionPlanFactoryTest {
     @ValueSource(strings = {"tiered", " FLAT", "TEIRED"})
     void rejectsUnknownCodes(String code) {
         assertThrows(IllegalArgumentException.class, () -> factory.create(code));
+    }
+
+    @Test
+    void listsEveryCode() {
+        assertEquals(List.of("FLAT", "TIERED", "QUOTA"), factory.codes());
     }
 
     /** The message names the bad code so the stored value is easy to find. */

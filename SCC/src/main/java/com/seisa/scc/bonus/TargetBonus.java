@@ -12,6 +12,9 @@ import java.util.List;
  * This {@link Bonus} works with every commission plan, not only the quota plan.
  */
 public final class TargetBonus implements Bonus {
+    /** Code used to request this bonus from {@link BonusFactory}. */
+    public static final String CODE = "TARGET";
+
     /** Amount paid when the quota is met. */
     private static final BigDecimal TARGET_MET_AMOUNT = new BigDecimal("1000.00");
     /** Amount returned when the quota is missed. */

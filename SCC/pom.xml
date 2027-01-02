@@ -4,6 +4,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- Supplies tested versions of Spring, JUnit, the Postgres driver, and the Maven plugins. -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.1</version>
+        <relativePath/>
+    </parent>
+
     <groupId>com.seisa</groupId>
     <artifactId>scc</artifactId>
     <version>1.0-SNAPSHOT</version>
@@ -11,7 +19,9 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>25</maven.compiler.release>
+        <java.version>25</java.version>
+        <!-- Started by spring-boot:run. The terminal app is started by exec:java, below. -->
+        <start-class>com.seisa.scc.api.ApiApplication</start-class>
     </properties>
 
     <!-- Keeps the embedded Postgres binaries on one version for every platform. -->
@@ -28,15 +38,19 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- Web server, request routing, and JSON for the REST API. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
-            <version>42.7.7</version>
         </dependency>
+        <!-- JUnit, plus support for starting the API inside a test. -->
         <dependency>
-            <groupId>org.junit.jupiter</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <version>5.11.4</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Runs a temporary local Postgres so repository tests never contact Supabase. -->
@@ -56,11 +70,12 @@
 
     <build>
         <plugins>
+            <!-- Runs the REST API: mvn spring-boot:run -->
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.14.0</version>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- Runs the terminal app: mvn compile exec:java -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>

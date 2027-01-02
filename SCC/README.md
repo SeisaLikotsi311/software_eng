@@ -1,6 +1,6 @@
 # Sales Commission Calculator
 
-Console Java app that calculates a salesperson's monthly commission and prints a payout statement.
+Java app that calculates a salesperson's monthly commission and produces a payout statement. Use it from the terminal or through a REST API. A React frontend that calls the API is the next step.
 
 This is project 1 in `software_eng`.
 
@@ -21,6 +21,7 @@ The rules change more often than the rest of the app. A new plan, bonus, or noti
 In scope:
 
 - Console interaction
+- REST API for a React frontend
 - Postgres on Supabase for salespeople, deals, and saved statements
 - One salesperson run at a time
 - Three commission plans
@@ -28,15 +29,14 @@ In scope:
 - Printed payout statement
 - Simple notifications after calculation
 
-Out of scope for this first version:
+Out of scope for now:
 
-- Web UI
 - Real payroll or email integration
 - Multi-currency
 - Commission splits across several people
-- Authentication
+- Authentication, so the API only accepts requests from the same computer
 
-Java 25 and Maven are available locally. The app should stay a small Maven console project.
+Java 25 and Maven are available locally. The REST API uses Spring Boot; the terminal app and the commission rules do not.
 
 ## Domain
 
@@ -119,13 +119,22 @@ This is what option 1 prints for the deals in `seed.sql`, followed by the payrol
 
 ## How a calculation works
 
-`SccApplication` creates the concrete classes and connects them when the app starts. Choosing option 1 or 5 then follows this path:
+There are two ways in, and both use the same `PayoutService`:
+
+| | Terminal | REST API |
+| --- | --- | --- |
+| Started by | `SccApplication` | `ApiApplication` |
+| Classes connected by | `SccApplication`, by hand | `ApiConfiguration`, through Spring |
+| Takes the user's choices | `ConsoleMenu` | `StatementController` |
+| Shows the statement | `StatementPrinter` | JSON in the response |
+
+Menu options 1 and 5, and `POST /api/statements`, follow this path:
 
 ```
-ConsoleMenu
+ConsoleMenu or StatementController
   -> PayoutService.closeMonth
        1. SalespersonRepository    load the salesperson
-       2. CommissionPlanFactory    turn their plan code into a plan (skipped if a plan was picked in the menu)
+       2. CommissionPlanFactory    turn their plan code into a plan (skipped if the user picked a plan)
        3. DealRepository           load their deals for the month
        4. CommissionCalculator     sum the deals
             -> CommissionPlan      work out base commission
@@ -133,33 +142,40 @@ ConsoleMenu
             -> CommissionStatement.Builder   assemble the result and its total
        5. StatementRepository      save the statement
        6. StatementPublisher       tell each subscriber, in this order
-            -> StatementPrinter
+            -> StatementPrinter        (terminal only)
             -> PayrollNotifier
             -> SalesManagerNotifier
 ```
 
-If a step fails, the later steps do not run. The menu prints a message and stays open.
+If a step fails, the later steps do not run. The menu prints a message and stays open; the API returns an error response.
 
 | Package | Contents |
 | --- | --- |
 | `domain` | Data: salesperson, deal, statement |
 | `plan` | Commission plans and their factory |
-| `bonus` | Bonus rules |
+| `bonus` | Bonus rules and their factory |
 | `calculation` | The calculator, and the service that runs the steps in order |
 | `persistence` | Repository interfaces and their JDBC versions |
 | `notify` | The publisher and the notifiers |
 | `console` | The menu and statement layout |
+| `api` | The REST API: endpoints, error responses, and Spring setup |
 | `config` | Database settings and connections |
 
 ## Running
 
 1. Copy `.env.example` to `.env` and fill in the database URL.
 2. Run `src/main/resources/db/schema.sql`, then `seed.sql`, in the Supabase SQL editor. Both can be run again safely.
-3. From the `SCC` folder:
+3. From the `SCC` folder, load the database URL:
 
 ```
 export "$(grep '^SUPABASE_DB_URL=' .env)"
-mvn -q compile exec:java
+```
+
+4. Start the version you want:
+
+```
+mvn -q compile exec:java     # terminal app
+mvn spring-boot:run          # REST API on http://localhost:8080, stop with Ctrl+C
 ```
 
 Run the tests with `mvn test`. They use a temporary local Postgres and never contact Supabase.
@@ -177,7 +193,37 @@ Does not work: jdbc:postgresql://USER:PASSWORD@HOST:5432/postgres
 - Symbols in the password must be URL-encoded: `&` becomes `%26`, `%` becomes `%25`, `+` becomes `%2B`, `#` becomes `%23`, `@` becomes `%40`. A password of only letters and numbers avoids this.
 - Run the `export` line again in each new terminal window, and after changing `.env`.
 
-### Checking the app by hand
+### REST API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/salespeople` | List the salespeople |
+| `GET /api/plans` | List the plan codes |
+| `GET /api/bonuses` | List the bonus codes |
+| `POST /api/statements` | Calculate, save, and return a statement |
+
+With the API running, try it from a second terminal window:
+
+```
+curl http://localhost:8080/api/plans
+
+curl -X POST http://localhost:8080/api/statements \
+  -H 'Content-Type: application/json' \
+  -d '{"salespersonId":"sp-amina","month":"2026-12","planCode":"TIERED","bonuses":["NEW_LOGO","TARGET"]}'
+```
+
+The second command returns a statement with a `totalPayout` of `6340.00`, and saves a row. Leave out `planCode` to use the salesperson's own plan, and `bonuses` to apply none.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | The list was returned |
+| `201` | The statement was calculated and saved |
+| `400` | The request is wrong, for example an unknown plan code |
+| `503` | The database could not be reached or queried |
+
+Errors are JSON, with the explanation in `detail`.
+
+### Checking the terminal app by hand
 
 Start the app fresh, then work down the table in order. The totals assume the deals in `seed.sql`.
 
@@ -197,20 +243,20 @@ Start the app fresh, then work down the table in order. The totals assume the de
 **Add a commission plan**
 
 1. Write a class that implements `CommissionPlan`, with its own `CODE`.
-2. Add one `case` to `CommissionPlanFactory`.
-3. Add a test for the new plan, and its code to `CommissionPlanFactoryTest`.
-4. Add the code to the option 2 text in `ConsoleMenu`. The menu already accepts it, because the factory decides which codes are valid.
+2. Add one entry to `CommissionPlanFactory`. The menu and the API then offer it automatically.
+3. Add a test for the new plan, and its code to `CommissionPlanFactoryTest` and `ApiTest`.
 
 **Add a bonus**
 
-1. Write a class that implements `Bonus`, returning zero when it does not apply.
-2. Add a test for it.
+1. Write a class that implements `Bonus`, with its own `CODE`, returning zero when it does not apply.
+2. Add one entry to `BonusFactory`. The API then offers it automatically.
 3. Add a toggle to `ConsoleMenu`.
+4. Add a test for the new bonus, and its code to `BonusFactoryTest` and `ApiTest`.
 
 **Add a notification**
 
 1. Write a class that implements `Notifier`.
-2. Subscribe it in `SccApplication.createPublisher`.
+2. Subscribe it in `SccApplication.createPublisher` for the terminal, and in `ApiConfiguration.statementPublisher` for the API.
 
 None of these change `CommissionCalculator` or `PayoutService`. That is Open/Closed in practice.
 
@@ -227,7 +273,7 @@ SOLID:
 Patterns to apply:
 
 - **Strategy**: commission plans (one per run) and bonuses (zero or more per run)
-- **Factory**: create a plan from `FLAT`, `TIERED`, or `QUOTA`
+- **Factory**: create a plan from `FLAT`, `TIERED`, or `QUOTA`, and bonuses from `NEW_LOGO` and `TARGET`
 - **Builder**: assemble `CommissionStatement`
 - **Observer**: after calculation, notify payroll and the sales manager
 
@@ -245,16 +291,16 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 
 | Principle | Classes |
 | --- | --- |
-| **SRP** | `Deal` holds data, `TieredCommissionPlan` holds a plan rule, `NewLogoBonus` holds a bonus rule, `StatementPrinter` handles layout, `PayrollNotifier` handles one notification |
-| **OCP** | `CommissionCalculator` works with any new `CommissionPlan` or `Bonus` without being edited |
+| **SRP** | `Deal` holds data, `TieredCommissionPlan` holds a plan rule, `NewLogoBonus` holds a bonus rule, `StatementPrinter` handles layout, `PayrollNotifier` handles one notification, `ApiExceptionHandler` chooses HTTP error codes |
+| **OCP** | `CommissionCalculator` works with any new `CommissionPlan` or `Bonus` without being edited; the REST API was added without changing it or `PayoutService` |
 | **LSP** | `FlatCommissionPlan`, `TieredCommissionPlan`, and `QuotaCommissionPlan` accept the same inputs and return an amount rounded to cents |
-| **ISP** | `Notifier`, `Bonus`, `ConnectionFactory`, and the three repository interfaces have one method each |
-| **DIP** | `PayoutService` depends on `SalespersonRepository`, `DealRepository`, and `StatementRepository`; `SccApplication` supplies the JDBC versions |
+| **ISP** | `Notifier`, `Bonus`, `ConnectionFactory`, and the repository interfaces have one method each; listing salespeople is a separate `SalespersonDirectory`, so `PayoutService` does not depend on it |
+| **DIP** | `PayoutService` depends on `SalespersonRepository`, `DealRepository`, and `StatementRepository`; `SccApplication` and `ApiConfiguration` supply the JDBC versions |
 
 | Pattern | Classes |
 | --- | --- |
 | **Strategy** | `CommissionPlan` with its three plans; `Bonus` with `NewLogoBonus` and `TargetBonus` |
-| **Factory** | `CommissionPlanFactory` |
+| **Factory** | `CommissionPlanFactory`, `BonusFactory` |
 | **Builder** | `CommissionStatement.Builder` |
 | **Observer** | `StatementPublisher` is the subject; `PayrollNotifier`, `SalesManagerNotifier`, and the `StatementPrinter` subscription are the observers |
 
@@ -264,7 +310,7 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | --- | --- |
 | Bonuses are strategies, not decorators | Each bonus returns its own amount and the calculator adds them up. This is simpler than wrapping one payout in another, and the statement can show bonuses separately from base commission. |
 | Unknown plan codes are rejected | Falling back to a default plan would let a typo in the database pay someone under the wrong rule. |
-| One simple factory, not Factory Method | Factory Method lets subclasses decide what to create. Here one class choosing from three codes is enough. |
+| One simple factory, not Factory Method | Factory Method lets subclasses decide what to create. Here one class with a list of codes is enough. |
 | The calculator does not load, save, print, or notify | It can be tested without a database, and it changes only when the way a payout is put together changes. |
 | The statement is saved before anyone is notified | Nobody is told about a payout that failed to save. |
 | The builder works out the total | There is no way to set it, so a built statement always adds up. Naming each value also avoids mixing up several amounts in a row. |
@@ -275,3 +321,8 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | Every calculation adds a row | Earlier results are kept, and `created_at` shows which is newest. |
 | Row level security has no policies | Supabase can expose tables through a web API. This blocks that API, while the app still works because it connects as the tables' owner. |
 | Repository tests use a temporary Postgres | They run the real SQL scripts without touching Supabase data. |
+| The terminal app and API are separate programs | Each starts only what it needs, and both share `PayoutService`, so a rule cannot differ between them. |
+| Spring is only used in the `api` package | The commission rules stay plain Java, so they can be tested and used without Spring. |
+| Calculating is a `POST` | Every call saves a row. A `GET` should never change data, because browsers may repeat it. |
+| A repeated bonus code is used once | Sending `TARGET` twice must not pay the target bonus twice. |
+| The API only listens on this computer | It shows pay data and has no login yet. |

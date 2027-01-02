@@ -1,5 +1,10 @@
 package com.seisa.scc.plan;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
 /**
  * Creates the {@link CommissionPlan} that matches a plan code.
  *
@@ -9,6 +14,24 @@ package com.seisa.scc.plan;
  * adding one entry here.
  */
 public final class CommissionPlanFactory {
+    /** One entry per plan, in the order the codes are offered to users. */
+    private final Map<String, Supplier<CommissionPlan>> creators = new LinkedHashMap<>();
+
+    /** Registers every plan the app knows about. */
+    public CommissionPlanFactory() {
+        creators.put(FlatCommissionPlan.CODE, FlatCommissionPlan::new);
+        creators.put(TieredCommissionPlan.CODE, TieredCommissionPlan::new);
+        creators.put(QuotaCommissionPlan.CODE, QuotaCommissionPlan::new);
+    }
+
+    /**
+     * Returns every valid plan code, so a menu or web page can offer them without
+     * keeping its own list.
+     */
+    public List<String> codes() {
+        return List.copyOf(creators.keySet());
+    }
+
     /**
      * Creates the plan for {@code planCode}.
      *
@@ -22,12 +45,10 @@ public final class CommissionPlanFactory {
      * @throws IllegalArgumentException when the code is {@code null} or unknown
      */
     public CommissionPlan create(String planCode) {
-        return switch (planCode) {
-            case FlatCommissionPlan.CODE -> new FlatCommissionPlan();
-            case TieredCommissionPlan.CODE -> new TieredCommissionPlan();
-            case QuotaCommissionPlan.CODE -> new QuotaCommissionPlan();
-            case null, default -> throw new IllegalArgumentException(
-                    "Unknown commission plan code: " + planCode);
-        };
+        Supplier<CommissionPlan> creator = creators.get(planCode);
+        if (creator == null) {
+            throw new IllegalArgumentException("Unknown commission plan code: " + planCode);
+        }
+        return creator.get();
     }
 }
