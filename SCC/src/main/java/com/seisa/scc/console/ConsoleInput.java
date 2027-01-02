@@ -37,6 +37,21 @@ public final class ConsoleInput {
     }
 
     /**
+     * Asks for a password and returns it exactly as typed. The text stays visible, so
+     * this is only used when there is no real terminal that can hide it.
+     *
+     * @throws InputEndedException when there is no more input
+     */
+    public char[] askVisiblePassword(String prompt) {
+        out.print(prompt);
+        out.flush();
+        if (!in.hasNextLine()) {
+            throw new InputEndedException();
+        }
+        return in.nextLine().toCharArray();
+    }
+
+    /**
      * Asks until the answer can be converted, so one typing mistake does not mean
      * starting the whole form again.
      *

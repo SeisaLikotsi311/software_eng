@@ -31,6 +31,7 @@ In scope:
 - Printed payout statement
 - History of saved statements
 - Adding salespeople and deals
+- One manager login, for both the terminal and the web page
 - Every feature in both the terminal and the web page
 - Simple notifications after calculation
 
@@ -39,9 +40,49 @@ Out of scope for now:
 - Real payroll or email integration
 - Multi-currency
 - Commission splits across several people
-- Authentication, so the API only accepts requests from the same computer
+- Several accounts or roles
+- HTTPS, so the API only accepts requests from the same computer
 
-Java 25 and Maven are available locally. The REST API uses Spring Boot; the terminal app and the commission rules do not.
+## Tech stack
+
+The commission rules and the terminal app are plain Java. Spring is only used in the `api` package, and React only in `frontend`. Exact library versions are in `pom.xml` and `frontend/package.json`.
+
+**Backend and terminal app**
+
+| Technology | Used for | Where |
+| --- | --- | --- |
+| Java 25 | Commission rules, terminal app, and REST API | `src/main/java` |
+| Maven | Managing Java libraries, building, running, and testing | `pom.xml` |
+| Spring Boot 4 with Spring MVC | Web server, endpoints, and JSON | `api` package, `application.properties` |
+| Spring Security | Web login, sessions, and CSRF protection | `SecurityConfiguration`, `LoginServiceAdapter` |
+| PBKDF2, from Java's own crypto library | Hashing the password for both logins | `PasswordHasher` in `auth` |
+
+**Database**
+
+| Technology | Used for | Where |
+| --- | --- | --- |
+| PostgreSQL on Supabase | Storing salespeople, deals, and saved statements | `schema.sql` and `seed.sql` in `src/main/resources/db` |
+| JDBC with the PostgreSQL driver | Connecting and running SQL, without an ORM | `JdbcConnectionFactory` in `config`, the `Jdbc...Repository` classes in `persistence` |
+
+**Frontend**
+
+| Technology | Used for | Where |
+| --- | --- | --- |
+| React 19 | The web page | `App.tsx` and `components` in `frontend/src` |
+| TypeScript | Type-checked frontend code, including the API's JSON shapes | `frontend/src`, for example `api/types.ts` |
+| CSS | Styling, without a UI library | `frontend/src/index.css` |
+| Vite | Development server, passing `/api` requests to the API, and the production build | `frontend/vite.config.ts` |
+| Node.js and npm | Installing packages and running the frontend tools | `frontend/package.json` |
+| Oxlint | Checking the frontend code for mistakes (`npm run lint`) | `frontend/.oxlintrc.json` |
+
+**Testing**
+
+| Technology | Used for | Where |
+| --- | --- | --- |
+| JUnit | All Java tests | `src/test/java` |
+| Spring Boot Test | Starting the API inside a test | `ApiTest` |
+| Embedded Postgres (Zonky) | A temporary local database, so tests never contact Supabase | `JdbcRepositoriesTest`, `ApiTest` |
+| Vitest, Testing Library, and jsdom | Testing the web page in a simulated browser | `frontend/src/App.test.tsx` |
 
 ## Domain
 
@@ -137,6 +178,7 @@ There are two ways in, and both use the same `PayoutService`:
 | --- | --- | --- |
 | Started by | `SccApplication` | `ApiApplication` |
 | Classes connected by | `SccApplication`, by hand | `ApiConfiguration`, through Spring |
+| Asks for the login | `LoginPrompt` | `SecurityConfiguration` |
 | Takes the user's choices | `ConsoleMenu` | `StatementController` |
 | Shows the statement | `StatementPrinter` | JSON in the response, displayed by the React app |
 
@@ -145,6 +187,7 @@ Menu option 11 and `POST /api/statements` close a month along this path. Options
 ```
 ConsoleMenu or StatementController
   -> PayoutService.closeMonth
+       (closing only)              refuse if the month has not ended
        1. SalespersonRepository    load the salesperson
        2. CommissionPlanFactory    turn their plan code into a plan (skipped if the user picked a plan)
        3. DealRepository           load their deals for the month
@@ -173,18 +216,22 @@ If a step fails, the later steps do not run. The menu prints a message and stays
 | `persistence` | Repository interfaces and their JDBC versions |
 | `notify` | The publisher and the notifiers |
 | `console` | The menu, its forms, and the statement and history layouts |
-| `api` | The REST API: endpoints, error responses, and Spring setup |
-| `config` | Database settings and connections |
+| `auth` | The account, password hashing, and checking a login |
+| `api` | The REST API: endpoints, security, error responses, and Spring setup |
+| `config` | Settings from `.env` or the environment, and database connections |
 
 ## Closing a month
 
-Closing a month makes a salesperson's commission for that month final: the statement is saved and payroll is told to pay it. That must happen once, or payroll would pay twice.
+Closing a month makes a salesperson's commission for that month final: the statement is saved and can no longer change. That must happen once, or the month would have two different payouts.
 
-| Action | Saves and tells payroll | How often |
+**Nothing is sent to payroll and nobody is paid.** Closing also prints a message for payroll and one for the sales manager, both marked `simulated`. They show what a real integration would receive, and they practise the Observer pattern. In the terminal app they appear under the statement; with the web page they appear in the window where the API runs.
+
+| Action | Saves the statement | How often |
 | --- | --- | --- |
 | Preview | No | Any number of times, with any plan or bonuses |
-| Close | Yes | Once per salesperson and month |
+| Close | Yes | Once per salesperson and month, after the month has ended |
 
+- The current month and later ones cannot be closed yet. Deals can still be added to them, and a closed month refuses deals.
 - A second close is refused, for example with "December 2026 is already closed for Amina Dlamini". A unique index in `schema.sql` enforces this, so it holds even when two people close at the same moment.
 - A deal with a close date in a closed month is refused, because it would never be paid.
 - A closed month cannot be reopened in the app.
@@ -209,31 +256,42 @@ Each check rejects the deal with a message or hands it to the next one. The firs
 
 `SalespersonService` checks a new salesperson's name, plan code, and quota. The quota must be above zero.
 
-## Running
+## How the login works
+
+There is one account. Its username and a hash of its password are in `.env`; the password itself is not stored anywhere.
+
+```
+Terminal:  LoginPrompt ---------------------------> LoginService -> PasswordHasher
+Web page:  Spring Security -> LoginServiceAdapter -> LoginService -> PasswordHasher
+```
+
+- **Hashing:** `PasswordHasher` uses PBKDF2, which is slow on purpose and adds a random salt. A stolen hash cannot be turned back into the password, and guessing takes a long time.
+- **Terminal:** the login is asked each time the app starts, with three attempts. The password is hidden while it is typed.
+- **Web page:** after the login, the browser keeps a session cookie that page scripts cannot read. The session ends after 30 minutes without use, at logout, or when the API restarts.
+- **Forged requests (CSRF):** browsers send cookies automatically, so another website could try to act in the user's name. Every request that changes something must therefore carry a token that only our own page can read. `api/client.ts` adds it.
+
+The login protects the app, not the computer: someone who can read `.env` has the database password.
+
+## Setup
+
+Do this once. You need Java 25, Maven, and Node.js (for the web page only).
 
 1. Copy `.env.example` to `.env` and fill in the database URL.
 2. Run `src/main/resources/db/schema.sql`, then `seed.sql`, in the Supabase SQL editor. Both can be run again safely.
-3. From the `SCC` folder, load the database URL:
+3. From the `SCC` folder, create the login. It asks for a username and a password of at least 12 characters, and adds them to `.env`. Run it again to change the password.
 
 ```
-export "$(grep '^SUPABASE_DB_URL=' .env)"
+mvn -q compile exec:java -Dexec.mainClass=com.seisa.scc.auth.CreateAccount
 ```
 
-4. Start the version you want:
+4. For the web page, install its packages:
 
 ```
-mvn -q compile exec:java     # terminal app
-mvn spring-boot:run          # REST API on http://localhost:8080, stop with Ctrl+C
+cd frontend
+npm install
 ```
 
-5. For the web page, leave the API running and open a second terminal window in `SCC/frontend`:
-
-```
-npm install                  # first time only
-npm run dev                  # then open http://localhost:5173
-```
-
-Run the tests with `mvn test`. They use a temporary local Postgres and never contact Supabase. Run the frontend tests with `npm test` in `SCC/frontend`; they need no server.
+The terminal app and the API read `.env` when they start, so restart them after changing it. An environment variable with the same name wins over the file.
 
 ### Database URL
 
@@ -246,63 +304,45 @@ Does not work: jdbc:postgresql://USER:PASSWORD@HOST:5432/postgres
 
 - Do not leave square brackets around the password.
 - Symbols in the password must be URL-encoded: `&` becomes `%26`, `%` becomes `%25`, `+` becomes `%2B`, `#` becomes `%23`, `@` becomes `%40`. A password of only letters and numbers avoids this.
-- Run the `export` line again in each new terminal window, and after changing `.env`.
 
-### React frontend
+## Running the terminal app
 
-The page in `frontend` has a form to preview a statement and close its month, forms to add a deal or a salesperson, and a list of saved statements. It contains no commission rules: it sends the user's choices to the API and displays the answer.
-
-| File in `frontend/src` | Job |
-| --- | --- |
-| `App.tsx` | Keeps the page's state and calls the API |
-| `components/CommissionForm.tsx` | Collects the choices for a calculation |
-| `components/DealForm.tsx` | Adds a deal |
-| `components/SalespersonForm.tsx` | Adds a salesperson |
-| `components/FormResult.tsx` | Shows whether adding worked |
-| `components/StatementPanel.tsx` | Shows whether a statement is a preview, and closes the month |
-| `components/StatementView.tsx` | Displays a statement |
-| `components/HistoryTable.tsx` | Lists the saved statements |
-| `useSubmit.ts` | Runs a form's request and tracks its result |
-| `api/client.ts` | Sends requests and turns failures into readable messages |
-| `api/types.ts` | The JSON shapes, matching the Java records |
-| `format.ts` | Turns amounts, months, and codes into text |
-
-During development, Vite passes `/api` requests on to port 8080 (see `vite.config.ts`). Plan and bonus choices come from the API, so new ones appear without a frontend change.
-
-### REST API
-
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /api/salespeople` | List the salespeople |
-| `POST /api/salespeople` | Add a salesperson |
-| `POST /api/deals` | Add a deal |
-| `GET /api/plans` | List the plan codes |
-| `GET /api/bonuses` | List the bonus codes |
-| `GET /api/statements` | List the 50 most recently saved statements, newest first |
-| `POST /api/statements/preview` | Calculate a statement without saving it |
-| `POST /api/statements` | Close the month: save the statement and tell payroll |
-
-With the API running, try it from a second terminal window:
+From the `SCC` folder:
 
 ```
-curl http://localhost:8080/api/plans
-
-curl -X POST http://localhost:8080/api/statements/preview \
-  -H 'Content-Type: application/json' \
-  -d '{"salespersonId":"sp-amina","month":"2026-12","planCode":"TIERED","bonuses":["NEW_LOGO","TARGET"]}'
+mvn -q compile exec:java
 ```
 
-The second command returns a statement with a `totalPayout` of `6340.00` and saves nothing. Sending the same request to `/api/statements` closes the month. Leave out `planCode` to use the salesperson's own plan, and `bonuses` to apply none.
+Log in, then type the number of an option and press Enter. Option `0` exits. The terminal app connects to the database directly, so the API and the web page do not have to be running. Warnings about `sun.misc.Unsafe` come from Maven and can be ignored.
 
-| Status | Meaning |
+### How the terminal app works
+
+1. `SccApplication` reads `.env`. If the database URL or the login is missing, it says so and stops.
+2. `LoginPrompt` asks for the username and password, and stops after three wrong attempts.
+3. `SccApplication` creates the classes the app needs and connects them.
+4. `ConsoleMenu` selects the first salesperson by name and December 2026, then shows the menu.
+5. Each choice is passed to the class that does the work, and the menu appears again:
+
+| Option | Handled by |
 | --- | --- |
-| `200` | The list or preview was returned |
-| `201` | The statement, salesperson, or deal was saved |
-| `400` | The request is wrong, for example an unknown plan code |
-| `409` | The month is already closed for that salesperson |
-| `503` | The database could not be reached or queried |
+| `1`, `5` Preview | `PayoutService.preview`, printed by `StatementPrinter` |
+| `2`, `3`, `4`, `7`, `8` Settings | `ConsoleMenu`, which shows the current values in square brackets |
+| `6` Saved statements | `StatementHistory`, printed by `HistoryPrinter` |
+| `9`, `10` Add data | `EntryForms` asks the questions; `SalespersonService` and `DealService` check and store the answers |
+| `11` Close month | `PayoutService.closeMonth`, after a preview and a yes |
 
-Errors are JSON, with the explanation in `detail`.
+Settings last until the app exits; salespeople, deals, and closed months are stored in the database. If something goes wrong, the menu prints a message and stays open. The full menu is under [Console flow](#console-flow).
+
+### Example: pay a new salesperson
+
+| Step | Type |
+| --- | --- |
+| Add the person, who is then selected | `9`, then their name, plan, and monthly quota |
+| Add each deal they closed | `10`, then the product, amount, close date, and `y` or `n` for a new customer |
+| Choose the month to pay | `8`, then for example `2026-12` |
+| Switch on the bonuses that apply | `3`, `4` |
+| Check the amount | `5` |
+| Make it final | `11`, then `y` |
 
 ### Checking the terminal app by hand
 
@@ -317,12 +357,124 @@ Start the app fresh, then work down the table in order. The totals assume the de
 | `3`, `5` | Quota plan with the new-logo bonus | `6700.00` |
 | `4`, `5` | Quota plan with both bonuses | `7700.00` |
 | `11`, `n` | Preview, then decide not to close | `7700.00`, and nothing is saved |
-| `11`, `y` | Close the month | `7700.00`, plus the payroll and sales manager messages |
+| `11`, `y` | Close the month | `7700.00`, plus the simulated payroll and sales manager messages |
 | `11`, `y` | Try to close it again | An error: the month is already closed |
 | `2`, `GOLD` | Unknown plan | An error; the plan stays `QUOTA` |
 | `6` | Show the latest 50 saved statements | The month closed above |
 | `2`, blank | Back to the own plan | The menu shows `own plan` |
 | `0` | Exit | |
+
+## Running the frontend
+
+The web page gets everything from the API, so two programs must run at the same time, each in its own terminal window.
+
+**Window 1: the API**, from the `SCC` folder:
+
+```
+mvn spring-boot:run
+```
+
+It is ready when it prints `Started ApiApplication`.
+
+**Window 2: the web page**, from the `SCC` folder:
+
+```
+cd frontend
+npm run dev
+```
+
+Open http://localhost:5173 and log in with the same username and password as in the terminal app. Press Ctrl+C in each window to stop.
+
+| Message | What to do |
+| --- | --- |
+| `Could not reach the API` on the page | Start the API in window 1, then press Try again |
+| `There is no login yet` in window 1 | Create the login, as described in [Setup](#setup) |
+| `Port 8080 was already in use` in window 1 | The API is already running in another window; stop that one first |
+| `vite: command not found` in window 2 | Run `npm install` in `frontend` |
+| `Your session has ended` on the page | Log in again; this happens after 30 minutes without use, or when the API restarts |
+
+### How the frontend works
+
+After the login, the page in `frontend` has a form to preview a statement and close its month, forms to add a deal or a salesperson, and a list of saved statements. It contains no commission rules: it sends the user's choices to the API and displays the answer.
+
+| File in `frontend/src` | Job |
+| --- | --- |
+| `App.tsx` | Shows the login or the calculator, and handles logging in and out |
+| `components/LoginForm.tsx` | Asks for the username and password |
+| `components/Calculator.tsx` | Keeps the calculator's state and calls the API |
+| `components/CommissionForm.tsx` | Collects the choices for a calculation |
+| `components/DealForm.tsx` | Adds a deal |
+| `components/SalespersonForm.tsx` | Adds a salesperson |
+| `components/FormResult.tsx` | Shows whether adding worked |
+| `components/StatementPanel.tsx` | Shows whether a statement is a preview, and closes the month |
+| `components/StatementView.tsx` | Displays a statement |
+| `components/HistoryTable.tsx` | Lists the saved statements |
+| `useSubmit.ts` | Runs a form's request and tracks its result |
+| `api/client.ts` | Sends requests with the CSRF token, turns failures into readable messages, and reports when the session has ended |
+| `api/types.ts` | The JSON shapes, matching the Java records |
+| `format.ts` | Turns amounts, months, and codes into text |
+
+During development, Vite passes `/api` requests on to port 8080 (see `vite.config.ts`). Plan and bonus choices come from the API, so new ones appear without a frontend change.
+
+## REST API
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/session` | Tell who is logged in |
+| `POST /api/login` | Log in, with `username` and `password` as form fields |
+| `POST /api/logout` | Log out |
+| `GET /api/salespeople` | List the salespeople |
+| `POST /api/salespeople` | Add a salesperson |
+| `POST /api/deals` | Add a deal |
+| `GET /api/plans` | List the plan codes |
+| `GET /api/bonuses` | List the bonus codes |
+| `GET /api/statements` | List the 50 most recently saved statements, newest first |
+| `POST /api/statements/preview` | Calculate a statement without saving it |
+| `POST /api/statements` | Close the month: save the final statement |
+
+Everything except logging in needs a session. Each `POST` also needs the CSRF token: read it from the `XSRF-TOKEN` cookie and send it in the `X-XSRF-TOKEN` header. The token changes at login.
+
+With the API running, try it from a second terminal window. The first lines ask for the login and keep the cookies in a temporary file:
+
+```
+JAR=$(mktemp); API=http://localhost:8080/api
+token() { curl -s -o /dev/null -b $JAR -c $JAR $API/session; awk '/XSRF-TOKEN/ {print $7}' $JAR; }
+echo 'Username:'; read -r NAME; echo 'Password (hidden):'; read -rs PASS
+printf '%s' "$PASS" | curl -s -b $JAR -c $JAR -H "X-XSRF-TOKEN: $(token)" \
+  --data-urlencode "username=$NAME" --data-urlencode password@- $API/login
+
+curl -s -b $JAR $API/plans
+
+curl -s -b $JAR -H "X-XSRF-TOKEN: $(token)" -H 'Content-Type: application/json' \
+  -d '{"salespersonId":"sp-amina","month":"2026-12","planCode":"TIERED","bonuses":["NEW_LOGO","TARGET"]}' \
+  $API/statements/preview
+
+rm $JAR
+```
+
+The last request returns a statement with a `totalPayout` of `6340.00` and saves nothing. Sending the same request to `/api/statements` closes the month. Leave out `planCode` to use the salesperson's own plan, and `bonuses` to apply none.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | The list or preview was returned |
+| `201` | The statement, salesperson, or deal was saved |
+| `204` | Logged in or out |
+| `400` | The request is wrong, for example an unknown plan code |
+| `401` | Nobody is logged in, or the login is wrong |
+| `403` | The CSRF token is missing or wrong |
+| `409` | The month is already closed for that salesperson |
+| `503` | The database could not be reached or queried |
+
+Errors are JSON, with the explanation in `detail`.
+
+## Running the tests
+
+```
+mvn test                     # Java tests, from SCC
+npm test                     # frontend tests, from SCC/frontend
+```
+
+The Java tests use a temporary local Postgres and never contact Supabase. The frontend tests need no server.
 
 ## Extending the app
 
@@ -349,7 +501,7 @@ Start the app fresh, then work down the table in order. The totals assume the de
 
 Put the rule in a service, then offer it in both `ConsoleMenu` and the API and web page.
 
-**Add a notification**
+**Add a notification, or connect a real payroll system**
 
 1. Write a class that implements `Notifier`.
 2. Subscribe it in `SccApplication.createPublisher` for the terminal, and in `ApiConfiguration.statementPublisher` for the API.
@@ -371,10 +523,11 @@ Patterns to apply:
 - **Strategy**: commission plans (one per run) and bonuses (zero or more per run)
 - **Factory**: create a plan from `FLAT`, `TIERED`, or `QUOTA`, and bonuses from `NEW_LOGO` and `TARGET`
 - **Builder**: assemble `CommissionStatement`
-- **Observer**: after calculation, notify payroll and the sales manager
+- **Observer**: after closing a month, print simulated messages for payroll and the sales manager
 - **Chain of Responsibility**: check a new deal one step at a time
+- **Adapter**: let Spring Security use the app's own login
 
-Patterns to leave for later unless they appear naturally: Singleton, Adapter, Decorator, Proxy.
+Patterns to leave for later unless they appear naturally: Singleton, Decorator, Proxy.
 
 ## Done when
 
@@ -401,6 +554,7 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | **Builder** | `CommissionStatement.Builder` |
 | **Observer** | `StatementPublisher` is the subject; `PayrollNotifier`, `SalesManagerNotifier`, and the `StatementPrinter` subscription are the observers |
 | **Chain of Responsibility** | `DealCheck` is the link; `ProductCheck`, `AmountCheck`, `CloseDateCheck`, `SalespersonExistsCheck`, and `MonthOpenCheck` are the steps, joined in `DealService` |
+| **Adapter** | `LoginServiceAdapter` makes `LoginService` fit Spring Security's `AuthenticationProvider` |
 
 ## Design decisions
 
@@ -416,8 +570,9 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | The printer is a subscriber | `PayoutService` does not need to know that the terminal prints the final statement. |
 | `DataAccessException` wraps SQL errors | Callers never see that JDBC is behind a repository. The menu hides the original error because it can contain the connection URL. |
 | Money uses `BigDecimal`, rounded once | `double` cannot store amounts such as `0.10` exactly. Tiers are summed before rounding so small errors do not build up. |
-| A month can be closed once | Payroll must not be told to pay twice. The database enforces it, because a check in Java alone could be passed by two people at the same moment. |
-| Previewing and closing are separate | Plans can be compared freely without saving anything or telling payroll. |
+| Only a month that has ended can be closed | Closing early would shut out every later deal in that month, and the app cannot reopen it. |
+| A month can be closed once | A month must have one final payout. The database enforces it, because a check in Java alone could be passed by two people at the same moment. |
+| Previewing and closing are separate | Plans can be compared freely without saving anything. |
 | The user sees a preview before closing | Closing cannot be undone in the app, so the amount is shown first. |
 | A deal for a closed month is refused | It would be stored but never paid. |
 | Row level security has no policies | Supabase can expose tables through a web API. This blocks that API, while the app still works because it connects as the tables' owner. |
@@ -435,4 +590,8 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | Exit is option 0 | New menu options never move it. |
 | The frontend contains no commission rules | The rules exist once, in Java. The terminal and the web page cannot disagree about a payout. |
 | Buttons are disabled while they work | A double click must not send the same request twice. |
-| The API only listens on this computer | It shows pay data and has no login yet. |
+| The terminal and the web share `LoginService` | One login with one rule. An adapter connects it to Spring, so the login itself stays plain Java. |
+| A wrong login does not say which part was wrong | Otherwise someone could find out valid usernames. |
+| The session is a cookie that scripts cannot read | A token stored by the page could be stolen by a malicious script. |
+| The app reads `.env` itself | A shell treats characters such as `&` in the database URL as commands. |
+| The API only listens on this computer | It uses plain HTTP, so a password could be read on a network. |

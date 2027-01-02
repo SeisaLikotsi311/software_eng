@@ -35,6 +35,12 @@ class ApiConfiguration {
         return new JdbcConnectionFactory();
     }
 
+    /** Supplies today's date to everything that needs it. */
+    @Bean
+    Clock clock() {
+        return Clock.systemDefaultZone();
+    }
+
     /** Looks up, lists, and adds salespeople. */
     @Bean
     JdbcSalespersonRepository salespersonRepository(ConnectionFactory connections) {
@@ -66,7 +72,7 @@ class ApiConfiguration {
     }
 
     /**
-     * Subscribes payroll and the sales manager, whose messages appear in the
+     * Subscribes the simulated payroll and sales manager messages, which appear in the
      * server's output. The statement printer is left out because the API returns
      * the statement to the caller.
      */
@@ -85,14 +91,16 @@ class ApiConfiguration {
             JdbcDealRepository deals,
             JdbcStatementRepository statements,
             CommissionPlanFactory plans,
-            StatementPublisher publisher) {
+            StatementPublisher publisher,
+            Clock clock) {
         return new PayoutService(
                 salespeople,
                 deals,
                 statements,
                 plans,
                 new CommissionCalculator(),
-                publisher);
+                publisher,
+                clock);
     }
 
     /** Checks and adds salespeople, as the terminal does. */
@@ -107,7 +115,8 @@ class ApiConfiguration {
     DealService dealService(
             JdbcDealRepository deals,
             JdbcSalespersonRepository salespeople,
-            JdbcStatementRepository statements) {
-        return new DealService(deals, salespeople, statements, Clock.systemDefaultZone());
+            JdbcStatementRepository statements,
+            Clock clock) {
+        return new DealService(deals, salespeople, statements, clock);
     }
 }

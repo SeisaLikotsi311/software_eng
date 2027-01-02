@@ -20,7 +20,9 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>25</java.version>
-        <!-- Started by spring-boot:run. The terminal app is started by exec:java, below. -->
+        <!-- Started by exec:java. Can be replaced on the command line to run CreateAccount. -->
+        <exec.mainClass>com.seisa.scc.SccApplication</exec.mainClass>
+        <!-- Started by spring-boot:run. -->
         <start-class>com.seisa.scc.api.ApiApplication</start-class>
     </properties>
 
@@ -42,6 +44,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <!-- Login, sessions, and protection against forged requests for the REST API. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>
@@ -80,9 +87,6 @@
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.5.1</version>
-                <configuration>
-                    <mainClass>com.seisa.scc.SccApplication</mainClass>
-                </configuration>
             </plugin>
         </plugins>
     </build>

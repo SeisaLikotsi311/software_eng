@@ -27,7 +27,7 @@ create table if not exists commission_statements (
     created_at timestamptz not null default now()
 );
 
--- A month can only be closed once per salesperson, so payroll is never told to pay twice.
+-- A month can only be closed once per salesperson, so it never has two final payouts.
 -- The database enforces this, so it holds even when two people close at the same moment.
 create unique index if not exists commission_statements_one_per_month
     on commission_statements (salesperson_id, month);

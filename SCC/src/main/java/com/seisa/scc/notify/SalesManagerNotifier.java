@@ -5,9 +5,9 @@ import com.seisa.scc.domain.CommissionStatement;
 import java.io.PrintStream;
 
 /**
- * Tells the sales manager how much a salesperson sold.
+ * Shows the message the sales manager would receive: how much a salesperson sold.
  *
- * <p>This version prints a line. Real email integration is out of scope.
+ * <p>Nothing is sent. It only prints a line, marked as simulated.
  */
 public final class SalesManagerNotifier implements Notifier {
     private final PrintStream out;
@@ -22,7 +22,7 @@ public final class SalesManagerNotifier implements Notifier {
     /** Prints the number of deals, revenue, and month. */
     @Override
     public void notifyCalculated(CommissionStatement statement) {
-        out.printf("[Sales manager] %s closed %d deals worth %s in %s%n",
+        out.printf("[Sales manager, simulated] %s closed %d deals worth %s in %s%n",
                 statement.salespersonName(), statement.dealCount(),
                 statement.revenue().toPlainString(), statement.month());
     }

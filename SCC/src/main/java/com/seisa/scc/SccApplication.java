@@ -1,5 +1,9 @@
 package com.seisa.scc;
 
+import com.seisa.scc.auth.Account;
+import com.seisa.scc.auth.AccountSettings;
+import com.seisa.scc.auth.LoginService;
+import com.seisa.scc.auth.PasswordHasher;
 import com.seisa.scc.calculation.CommissionCalculator;
 import com.seisa.scc.calculation.PayoutService;
 import com.seisa.scc.config.ConnectionFactory;
@@ -8,6 +12,7 @@ import com.seisa.scc.config.JdbcConnectionFactory;
 import com.seisa.scc.console.ConsoleInput;
 import com.seisa.scc.console.ConsoleMenu;
 import com.seisa.scc.console.EntryForms;
+import com.seisa.scc.console.LoginPrompt;
 import com.seisa.scc.console.StatementPrinter;
 import com.seisa.scc.entry.DealService;
 import com.seisa.scc.entry.SalespersonService;
@@ -19,8 +24,11 @@ import com.seisa.scc.persistence.JdbcSalespersonRepository;
 import com.seisa.scc.persistence.JdbcStatementRepository;
 import com.seisa.scc.plan.CommissionPlanFactory;
 
+import java.io.Console;
 import java.time.Clock;
 import java.time.YearMonth;
+import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Starts the Sales Commission Calculator.
@@ -37,14 +45,39 @@ public final class SccApplication {
     private SccApplication() {
     }
 
-    /** Connects the classes and shows the menu, if the database is configured. */
+    /** Asks for the login, then connects the classes and shows the menu. */
     public static void main(String[] args) {
         if (!DatabaseSettings.isConfigured()) {
             System.out.println("Set " + DatabaseSettings.ENV_URL
                     + " to start the Sales Commission Calculator.");
             return;
         }
+        Optional<Account> account = AccountSettings.load();
+        if (account.isEmpty()) {
+            System.out.println(AccountSettings.MISSING_MESSAGE);
+            return;
+        }
 
+        ConsoleInput input = new ConsoleInput(System.in, System.out);
+        LoginPrompt login = new LoginPrompt(input, System.out,
+                new LoginService(account.get(), new PasswordHasher()), passwordReader(input));
+        if (login.logIn()) {
+            createMenu(input).run();
+        }
+    }
+
+    /** Hides the password while it is typed, when there is a real terminal. */
+    private static Function<String, char[]> passwordReader(ConsoleInput input) {
+        Console console = System.console();
+        if (console == null || !console.isTerminal()) {
+            return input::askVisiblePassword;
+        }
+        return prompt -> console.readPassword("%s", prompt);
+    }
+
+    /** Creates the classes the menu needs and connects them. */
+    private static ConsoleMenu createMenu(ConsoleInput input) {
+        Clock clock = Clock.systemDefaultZone();
         ConnectionFactory connections = new JdbcConnectionFactory();
         CommissionPlanFactory plans = new CommissionPlanFactory();
         JdbcSalespersonRepository salespeople = new JdbcSalespersonRepository(connections);
@@ -56,17 +89,17 @@ public final class SccApplication {
                 statements,
                 plans,
                 new CommissionCalculator(),
-                createPublisher());
+                createPublisher(),
+                clock);
 
-        ConsoleInput input = new ConsoleInput(System.in, System.out);
         EntryForms forms = new EntryForms(
                 input,
                 System.out,
                 new SalespersonService(salespeople, plans),
-                new DealService(deals, salespeople, statements, Clock.systemDefaultZone()),
+                new DealService(deals, salespeople, statements, clock),
                 plans);
-        new ConsoleMenu(input, System.out, payouts, plans, salespeople, statements,
-                forms, new StatementPrinter(System.out), SAMPLE_MONTH).run();
+        return new ConsoleMenu(input, System.out, payouts, plans, salespeople, statements,
+                forms, new StatementPrinter(System.out), SAMPLE_MONTH);
     }
 
     /** Subscribes the printer first, so the statement appears above the notifications. */

@@ -29,7 +29,9 @@ let answers: Record<string, () => Response | Promise<Response>>
 
 beforeEach(() => {
   saved = []
+  document.cookie = 'XSRF-TOKEN=token-1'
   answers = {
+    'GET /api/session': () => Response.json({ username: 'manager' }),
     'GET /api/salespeople': () => Response.json([AMINA]),
     'GET /api/plans': () => Response.json(['FLAT', 'TIERED', 'QUOTA']),
     'GET /api/bonuses': () => Response.json(['NEW_LOGO', 'TARGET']),
@@ -57,7 +59,10 @@ afterEach(() => {
 function sentRequests(url = '/api/statements/preview') {
   return fetchMock.mock.calls
     .filter(([target, init]) => target === url && init?.method === 'POST')
-    .map(([, init]) => JSON.parse(String(init?.body)))
+    .map(([, init]) => {
+      expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('token-1')
+      return JSON.parse(String(init?.body))
+    })
 }
 
 /** Searches only the statement beside the form, because history shows the same amounts. */
@@ -113,7 +118,7 @@ test('cannot be closed twice by a double click', async () => {
   expect(sentRequests()).toHaveLength(1)
 
   finish(Response.json(STATEMENT, { status: 201 }))
-  expect(await screen.findByText('Month closed. Payroll has been told.')).toBeTruthy()
+  expect(await screen.findByText('Month closed. The statement is saved.')).toBeTruthy()
 })
 
 test('replaces the old statement with the error when a preview fails', async () => {
@@ -130,6 +135,19 @@ test('replaces the old statement with the error when a preview fails', async () 
 })
 
 test('can retry when the API was not running', async () => {
+  const session = answers['GET /api/session']
+  answers['GET /api/session'] = () => new Response('', { status: 500 })
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toContain('Could not reach the API')
+
+  answers['GET /api/session'] = session
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+  expect(await screen.findByLabelText('Salesperson')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('can retry when the choices could not be loaded', async () => {
   const plans = answers['GET /api/plans']
   answers['GET /api/plans'] = () => new Response('', { status: 500 })
   render(<App />)
@@ -240,7 +258,7 @@ test('closes the month with the previewed choices', async () => {
   await userEvent.click(screen.getByLabelText('New logo'))
   await close()
 
-  await screen.findByText('Month closed. Payroll has been told.')
+  await screen.findByText('Month closed. The statement is saved.')
   expect(sentRequests('/api/statements')).toEqual([
     { salespersonId: 'sp-amina', month: '2026-12', planCode: null, bonuses: ['TARGET'] },
   ])
@@ -256,4 +274,68 @@ test('explains that a month is already closed and keeps the preview', async () =
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   expect(statementPanel().getByText('6,340.00')).toBeTruthy()
   expect(screen.getByText('Preview, not saved')).toBeTruthy()
+})
+
+/** Returns an answer like the API's when nobody is logged in. */
+function loggedOut(detail = 'Log in first') {
+  return Response.json({ detail }, { status: 401 })
+}
+
+/** Types into the login form and sends it. */
+async function logIn(password: string) {
+  await userEvent.clear(await screen.findByLabelText('Username'))
+  await userEvent.type(screen.getByLabelText('Username'), 'manager')
+  await userEvent.type(screen.getByLabelText('Password'), password)
+  await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+}
+
+test('asks for a login, explains a wrong one, and then opens the calculator', async () => {
+  answers['GET /api/session'] = () => loggedOut()
+  answers['POST /api/login'] = () => loggedOut('Wrong username or password')
+  render(<App />)
+  await logIn('wrong')
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Wrong username or password')
+  expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('')
+  expect(screen.queryByLabelText('Salesperson')).toBeNull()
+
+  answers['POST /api/login'] = () => new Response(null, { status: 204 })
+  await logIn('a & b')
+
+  expect(await screen.findByLabelText('Salesperson')).toBeTruthy()
+  const [, init] = fetchMock.mock.calls.findLast(([url]) => url === '/api/login')!
+  expect(String(init?.body)).toBe('username=manager&password=a+%26+b')
+})
+
+test('logs out', async () => {
+  answers['POST /api/logout'] = () => new Response(null, { status: 204 })
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Log out manager' }))
+
+  expect(await screen.findByLabelText('Password')).toBeTruthy()
+  expect(screen.queryByLabelText('Salesperson')).toBeNull()
+})
+
+test('returns to the login when the session has ended', async () => {
+  render(<App />)
+  await screen.findByLabelText('Salesperson')
+  answers['POST /api/statements/preview'] = () => loggedOut()
+  await preview()
+
+  expect(await screen.findByLabelText('Password')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe('Your session has ended. Log in again.')
+})
+
+test('asks for a CSRF token when the cookie is missing', async () => {
+  render(<App />)
+  await screen.findByLabelText('Salesperson')
+  document.cookie = 'XSRF-TOKEN=; max-age=0'
+  answers['GET /api/session'] = () => {
+    document.cookie = 'XSRF-TOKEN=token-1'
+    return Response.json({ username: 'manager' })
+  }
+  await preview()
+
+  await screen.findByText('Preview, not saved')
+  expect(sentRequests()).toHaveLength(1)
 })

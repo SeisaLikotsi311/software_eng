@@ -67,8 +67,8 @@ class StatementController {
     }
 
     /**
-     * Handles {@code POST /api/statements}: closes the month, which saves the statement
-     * and tells payroll. A second attempt is answered with 409 Conflict.
+     * Handles {@code POST /api/statements}: closes the month, which saves the final
+     * statement. A second attempt is answered with 409 Conflict.
      *
      * @return the saved statement, with status 201 Created
      */

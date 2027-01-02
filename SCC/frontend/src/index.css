@@ -32,8 +32,18 @@ main {
   padding: 3rem 1.25rem;
 }
 
+/* Title, with the log out button beside it. */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
 h1 {
-  margin: 0 0 2rem;
+  margin: 0;
   font-size: 1.75rem;
   line-height: 1.2;
 }
@@ -121,6 +131,13 @@ button {
   cursor: pointer;
 }
 
+/* For actions that should not compete with the main button. */
+button.quiet {
+  border: 1px solid var(--line-on-navy);
+  background: transparent;
+  color: var(--white);
+}
+
 button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -129,6 +146,11 @@ button:disabled {
 :focus-visible {
   outline: 2px solid var(--muted-on-navy);
   outline-offset: 2px;
+}
+
+/* Login */
+.login {
+  max-width: 20rem;
 }
 
 /* Statement */

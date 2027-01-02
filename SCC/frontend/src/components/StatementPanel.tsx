@@ -15,18 +15,18 @@ interface StatementPanelProps {
 
 /**
  * Shows a statement and says whether it is only a preview. Closing starts from here, so
- * the user always sees the amount before payroll is told to pay it.
+ * the user always sees the amount before it becomes final.
  */
 export function StatementPanel({ statement, closed, busy, error, onClose }: StatementPanelProps) {
   return (
     <>
       <p className="status">
-        {closed ? 'Month closed. Payroll has been told.' : 'Preview, not saved'}
+        {closed ? 'Month closed. The statement is saved.' : 'Preview, not saved'}
       </p>
       <StatementView statement={statement} />
       {!closed && (
         <div className="close-month">
-          <p>Closing saves this statement and tells payroll. It can only be done once.</p>
+          <p>Closing makes this statement final and saves it. It can only be done once.</p>
           {/* Disabled while busy, so a double click sends one request. */}
           <button type="button" disabled={busy} onClick={onClose}>
             {busy ? 'Working…' : 'Close month'}

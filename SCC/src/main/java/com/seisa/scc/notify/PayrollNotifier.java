@@ -5,9 +5,10 @@ import com.seisa.scc.domain.CommissionStatement;
 import java.io.PrintStream;
 
 /**
- * Tells payroll how much to pay and to whom.
+ * Shows the message payroll would receive: how much to pay and to whom.
  *
- * <p>This version prints a line. Real payroll integration is out of scope.
+ * <p>Nothing is sent and nobody is paid. It only prints a line, marked as simulated.
+ * To connect a real payroll system, write another {@link Notifier} and subscribe it instead.
  */
 public final class PayrollNotifier implements Notifier {
     private final PrintStream out;
@@ -22,7 +23,7 @@ public final class PayrollNotifier implements Notifier {
     /** Prints the salesperson's id, month, and total payout. */
     @Override
     public void notifyCalculated(CommissionStatement statement) {
-        out.printf("[Payroll] Pay %s to %s (%s) for %s%n",
+        out.printf("[Payroll, simulated] Pay %s to %s (%s) for %s%n",
                 statement.totalPayout().toPlainString(), statement.salespersonName(),
                 statement.salespersonId(), statement.month());
     }

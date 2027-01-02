@@ -1,5 +1,7 @@
 package com.seisa.scc.api;
 
+import com.seisa.scc.auth.Account;
+import com.seisa.scc.auth.PasswordHasher;
 import com.seisa.scc.config.ConnectionFactory;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.json.JSONArray;
@@ -18,7 +20,10 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.CookieManager;
+import java.net.HttpCookie;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -28,6 +33,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.time.YearMonth;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,20 +43,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Starts the real API on a free port and sends it HTTP requests.
  *
- * <p>Only the database is replaced, by a temporary Postgres on this machine. That
- * covers the routes, JSON, error handling, and wiring in {@link ApiConfiguration}.
+ * <p>Only the database and the account are replaced: the database by a temporary Postgres
+ * on this machine, the account by one with a known password. That covers the login, the routes, JSON, error handling, and wiring in {@link ApiConfiguration}.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ApiTest {
+    private static final String PASSWORD = "correct horse & battery";
+
     private static EmbeddedPostgres postgres;
     /** When true, every connection fails as if the database were down. */
     private static volatile boolean databaseDown;
 
-    private final HttpClient client = HttpClient.newHttpClient();
+    /** Keeps the session and CSRF cookies, as a browser does. Every test gets a new one. */
+    private final CookieManager cookies = new CookieManager();
+    private final HttpClient client =
+            HttpClient.newBuilder().cookieHandler(cookies).build();
 
     /** Replaces the Supabase connection with the factory method of the same name. */
     @TestBean
     private ConnectionFactory connectionFactory;
+
+    /** Replaces the account from {@code .env}. */
+    @TestBean
+    private Account account;
 
     @Value("${local.server.port}")
     private int port;
@@ -62,6 +78,11 @@ class ApiTest {
             }
             return postgres.getPostgresDatabase().getConnection();
         };
+    }
+
+    /** Supplies an account whose hash is quick to check. */
+    static Account account() {
+        return new Account("manager", new PasswordHasher(1_000).hash(PASSWORD.toCharArray()));
     }
 
     @BeforeAll
@@ -83,15 +104,71 @@ class ApiTest {
         }
     }
 
-    /** Each test starts with every month open. */
+    /** Each test starts logged in, with every month open. */
     @BeforeEach
-    void reopenMonths() throws SQLException {
+    void logInAndReopenMonths() throws Exception {
         execute("delete from commission_statements");
+        assertEquals(204, logIn("manager", PASSWORD).statusCode());
     }
 
     @AfterEach
     void restoreDatabase() {
         databaseDown = false;
+    }
+
+    @Test
+    void tellsWhoIsLoggedIn() throws Exception {
+        assertJson(200, "{\"username\": \"manager\"}", get("/api/session"));
+    }
+
+    /** After logging out, the old session no longer works for reading or changing data. */
+    @Test
+    void refusesEverythingAfterLogout() throws Exception {
+        assertEquals(204, post("/api/logout", "").statusCode());
+
+        for (String path : new String[] {"/api/session", "/api/salespeople", "/api/plans",
+                "/api/bonuses", "/api/statements"}) {
+            assertJson(401, "{\"status\": 401, \"detail\": \"Log in first\"}", get(path));
+        }
+        for (String path : new String[] {"/api/salespeople", "/api/deals", "/api/statements",
+                "/api/statements/preview"}) {
+            assertEquals(401, post(path, "{}").statusCode());
+        }
+    }
+
+    @Test
+    void refusesAWrongLogin() throws Exception {
+        post("/api/logout", "");
+
+        for (HttpResponse<String> response : List.of(
+                logIn("manager", "wrong"), logIn("someone", PASSWORD), logIn("", ""))) {
+            assertJson(401, "{\"status\": 401, \"detail\": \"Wrong username or password\"}",
+                    response);
+        }
+        assertEquals(401, get("/api/plans").statusCode());
+    }
+
+    /** Another website can make the browser send the cookie, but cannot read the token. */
+    @Test
+    void refusesAChangeWithoutTheCsrfToken() throws Exception {
+        HttpResponse<String> response = send(HttpRequest.newBuilder(uri("/api/statements"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\"}"))
+                .build());
+
+        assertEquals(403, response.statusCode());
+        assertEquals(0, savedStatements());
+    }
+
+    @Test
+    void refusesToCloseTheCurrentMonth() throws Exception {
+        HttpResponse<String> response = post(
+                "{\"salespersonId\": \"sp-amina\", \"month\": \"" + YearMonth.now() + "\"}");
+
+        assertEquals(400, response.statusCode());
+        assertTrue(response.body().contains("has not ended yet, so it cannot be closed"));
+        assertEquals(0, savedStatements());
     }
 
     @Test
@@ -283,9 +360,28 @@ class ApiTest {
 
     /** Sends a JSON body to any endpoint. */
     private HttpResponse<String> post(String path, String json) throws Exception {
+        return post(path, "application/json", json);
+    }
+
+    /** Sends the login form. */
+    private HttpResponse<String> logIn(String username, String password) throws Exception {
+        return post("/api/login", "application/x-www-form-urlencoded",
+                "username=" + URLEncoder.encode(username, StandardCharsets.UTF_8)
+                        + "&password=" + URLEncoder.encode(password, StandardCharsets.UTF_8));
+    }
+
+    /** Sends any body, with a fresh CSRF token in the header as the frontend does. */
+    private HttpResponse<String> post(String path, String contentType, String body)
+            throws Exception {
+        get("/api/session");
+        String token = cookies.getCookieStore().getCookies().stream()
+                .filter(cookie -> cookie.getName().equals("XSRF-TOKEN"))
+                .map(HttpCookie::getValue)
+                .findFirst().orElseThrow();
         return send(HttpRequest.newBuilder(uri(path))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .header("Content-Type", contentType)
+                .header("X-XSRF-TOKEN", token)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build());
     }
 

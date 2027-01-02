@@ -48,6 +48,9 @@ class ConsoleMenuTest {
     private final List<Deal> addedDeals = new ArrayList<>();
     private final List<CommissionStatement> saved = new ArrayList<>();
     private final List<CommissionStatement> published = new ArrayList<>();
+    /** Makes today 2 January 2027 in every test. */
+    private final Clock clock =
+            Clock.fixed(Instant.parse("2027-01-02T10:00:00Z"), ZoneOffset.UTC);
     /** What the menu reads for option 6. Tests replace it when they need history. */
     private StatementHistory history = limit -> List.of();
 
@@ -92,6 +95,18 @@ class ConsoleMenuTest {
     void closesNothingWithoutAYes(String keys) {
         type(keys, saved::add);
 
+        assertEquals(List.of(), saved);
+        assertEquals(List.of(), published);
+    }
+
+    /** January 2027 is still running and February has not started. Previews still work. */
+    @ParameterizedTest
+    @CsvSource({"2027-01, January 2027", "2027-02, February 2027"})
+    void closesOnlyMonthsThatHaveEnded(String month, String name) {
+        String output = type("8/" + month + "/5/11/y/0", saved::add);
+
+        assertTrue(output.contains(name + " has not ended yet, so it cannot be closed"));
+        assertTrue(output.contains("Preview, not saved"));
         assertEquals(List.of(), saved);
         assertEquals(List.of(), published);
     }
@@ -253,7 +268,8 @@ class ConsoleMenuTest {
                 statements,
                 plans,
                 new CommissionCalculator(),
-                publisher);
+                publisher,
+                clock);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         PrintStream out = new PrintStream(output);
         ConsoleInput input = new ConsoleInput(
@@ -262,8 +278,7 @@ class ConsoleMenuTest {
                 input,
                 out,
                 new SalespersonService(people::add, plans),
-                new DealService(addedDeals::add, salespeople, (id, month) -> false,
-                        Clock.fixed(Instant.parse("2027-01-02T10:00:00Z"), ZoneOffset.UTC)),
+                new DealService(addedDeals::add, salespeople, (id, month) -> false, clock),
                 plans);
 
         new ConsoleMenu(input, out, payouts, plans, () -> List.copyOf(people), history,

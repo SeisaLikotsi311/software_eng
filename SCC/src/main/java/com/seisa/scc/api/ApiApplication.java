@@ -1,5 +1,6 @@
 package com.seisa.scc.api;
 
+import com.seisa.scc.auth.AccountSettings;
 import com.seisa.scc.config.DatabaseSettings;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -13,10 +14,14 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 @SpringBootApplication
 public class ApiApplication {
-    /** Starts the web server, if the database is configured. */
+    /** Starts the web server, if the database and the login are configured. */
     public static void main(String[] args) {
         if (!DatabaseSettings.isConfigured()) {
             System.out.println("Set " + DatabaseSettings.ENV_URL + " to start the API.");
+            return;
+        }
+        if (AccountSettings.load().isEmpty()) {
+            System.out.println(AccountSettings.MISSING_MESSAGE);
             return;
         }
         SpringApplication.run(ApiApplication.class, args);

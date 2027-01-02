@@ -118,7 +118,7 @@ public final class ConsoleMenu {
         out.println(" 8. Choose month [" + month + "]");
         out.println(" 9. Add a salesperson");
         out.println("10. Add a deal");
-        out.println("11. Close month (save and tell payroll)");
+        out.println("11. Close month (save the final statement)");
         out.println(" 0. Exit");
     }
 
@@ -241,7 +241,8 @@ public final class ConsoleMenu {
     private void closeMonth() {
         PayoutRequest request = preview(chosenPlan, List.copyOf(activeBonuses));
         out.println();
-        out.println("Closing saves this statement and tells payroll. It can only be done once.");
+        out.println("Closing makes this statement final and saves it. "
+                + "It can only be done once.");
         if (!input.askYesOrNo("Close " + month + " for " + salesperson.name() + "? (y/n): ")) {
             out.println("The month was not closed.");
             return;

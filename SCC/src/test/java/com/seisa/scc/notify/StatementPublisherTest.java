@@ -44,8 +44,8 @@ class StatementPublisherTest {
 
         assertEquals(
                 List.of(
-                        "[Payroll] Pay 6340.00 to Amina Dlamini (sp-amina) for 2026-12",
-                        "[Sales manager] Amina Dlamini closed 4 deals worth 62000.00 in 2026-12"),
+                        "[Payroll, simulated] Pay 6340.00 to Amina Dlamini (sp-amina) for 2026-12",
+                        "[Sales manager, simulated] Amina Dlamini closed 4 deals worth 62000.00 in 2026-12"),
                 output.toString().lines().toList());
     }
 }
