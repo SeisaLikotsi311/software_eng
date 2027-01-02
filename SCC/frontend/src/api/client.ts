@@ -2,7 +2,7 @@
  * The only file that talks to the Java API (Single Responsibility).
  * Components call these functions and never deal with URLs or HTTP.
  */
-import type { CommissionStatement, Options, StatementRequest } from './types.ts'
+import type { CommissionStatement, Options, SavedStatement, StatementRequest } from './types.ts'
 
 const UNREACHABLE = 'Could not reach the API. Check that it is running, then try again.'
 
@@ -31,6 +31,15 @@ export function createStatement(body: StatementRequest): Promise<CommissionState
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
+}
+
+/**
+ * Loads the most recently saved statements, newest first. The API sends at most 50.
+ *
+ * @throws Error with a message that can be shown to the user
+ */
+export function loadHistory(): Promise<SavedStatement[]> {
+  return request<SavedStatement[]>('/api/statements')
 }
 
 /** Sends a request and returns its JSON, or throws an error that explains what failed. */

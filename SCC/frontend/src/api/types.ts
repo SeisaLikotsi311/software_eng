@@ -36,6 +36,14 @@ export interface CommissionStatement {
   totalPayout: number
 }
 
+/** A statement stored in the database. Matches `SavedStatement`. */
+export interface SavedStatement {
+  id: number
+  /** When it was saved, as an ISO time in UTC. */
+  createdAt: string
+  statement: CommissionStatement
+}
+
 /** Everything the form needs before it can be shown. */
 export interface Options {
   salespeople: Salesperson[]

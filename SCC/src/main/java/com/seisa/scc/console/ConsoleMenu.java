@@ -5,29 +5,37 @@ import com.seisa.scc.bonus.NewLogoBonus;
 import com.seisa.scc.bonus.TargetBonus;
 import com.seisa.scc.calculation.PayoutService;
 import com.seisa.scc.persistence.DataAccessException;
+import com.seisa.scc.persistence.StatementHistory;
 import com.seisa.scc.plan.CommissionPlan;
 import com.seisa.scc.plan.CommissionPlanFactory;
 
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
 
 /**
- * Lets the user choose a plan and bonuses, then run the calculation.
+ * Lets the user choose a plan and bonuses, run the calculation, and see earlier
+ * statements.
  *
  * <p>The menu reads choices and remembers them between runs. The work is done by
  * {@link PayoutService}. The statement is printed by a subscriber of
  * {@link com.seisa.scc.notify.StatementPublisher}, not by this class.
  */
 public final class ConsoleMenu {
+    /** How many saved statements to show, so they fit on one screen. */
+    private static final int HISTORY_LIMIT = 10;
+
     private final Scanner in;
     private final PrintStream out;
     private final PayoutService payouts;
     private final CommissionPlanFactory plans;
+    private final StatementHistory history;
+    private final HistoryPrinter historyPrinter;
     private final String salespersonId;
     private final YearMonth month;
 
@@ -44,6 +52,7 @@ public final class ConsoleMenu {
      * @param out where the menu is printed
      * @param payouts runs the calculation
      * @param plans turns a typed code into a plan
+     * @param history reads saved statements
      * @param salespersonId who the menu calculates for
      * @param month which month the menu calculates
      */
@@ -52,12 +61,15 @@ public final class ConsoleMenu {
             PrintStream out,
             PayoutService payouts,
             CommissionPlanFactory plans,
+            StatementHistory history,
             String salespersonId,
             YearMonth month) {
         this.in = new Scanner(in);
         this.out = out;
         this.payouts = payouts;
         this.plans = plans;
+        this.history = history;
+        this.historyPrinter = new HistoryPrinter(out, ZoneId.systemDefault());
         this.salespersonId = salespersonId;
         this.month = month;
     }
@@ -67,7 +79,7 @@ public final class ConsoleMenu {
         while (true) {
             printMenu();
             String choice = ask("Choose an option: ");
-            if (choice == null || choice.equals("6")) {
+            if (choice == null || choice.equals("7")) {
                 out.println("Goodbye.");
                 return;
             }
@@ -85,7 +97,8 @@ public final class ConsoleMenu {
         out.println("3. Toggle new-logo bonus [" + onOff(newLogoBonus) + "]");
         out.println("4. Toggle target bonus [" + onOff(targetBonus) + "]");
         out.println("5. Calculate and print statement");
-        out.println("6. Exit");
+        out.println("6. Show saved statements");
+        out.println("7. Exit");
     }
 
     /** Carries out one menu choice other than exit. */
@@ -96,7 +109,8 @@ public final class ConsoleMenu {
             case "3" -> toggle(newLogoBonus);
             case "4" -> toggle(targetBonus);
             case "5" -> calculate(chosenPlan, List.copyOf(activeBonuses));
-            default -> out.println("Enter a number from 1 to 6.");
+            case "6" -> showHistory();
+            default -> out.println("Enter a number from 1 to 7.");
         }
     }
 
@@ -124,8 +138,7 @@ public final class ConsoleMenu {
     }
 
     /**
-     * Runs the calculation and returns to the menu if it fails. The underlying
-     * database error is not printed because it can contain the connection URL.
+     * Runs the calculation and returns to the menu if it fails.
      *
      * @param plan plan to use, or {@code null} for the salesperson's own plan
      * @param bonuses bonuses to apply
@@ -139,10 +152,28 @@ public final class ConsoleMenu {
                 payouts.closeMonth(salespersonId, month, plan, bonuses);
             }
         } catch (DataAccessException e) {
-            out.println(e.getMessage() + ". Check the database connection and tables.");
+            printDatabaseError(e);
         } catch (IllegalArgumentException e) {
             out.println(e.getMessage());
         }
+    }
+
+    /** Prints the latest saved statements, or a message when they cannot be loaded. */
+    private void showHistory() {
+        out.println();
+        try {
+            historyPrinter.print(history.findLatest(HISTORY_LIMIT));
+        } catch (DataAccessException e) {
+            printDatabaseError(e);
+        }
+    }
+
+    /**
+     * Explains a database failure. The underlying error is not printed because it can
+     * contain the connection URL.
+     */
+    private void printDatabaseError(DataAccessException error) {
+        out.println(error.getMessage() + ". Check the database connection and tables.");
     }
 
     /** Prints a prompt and returns the trimmed answer, or {@code null} at end of input. */

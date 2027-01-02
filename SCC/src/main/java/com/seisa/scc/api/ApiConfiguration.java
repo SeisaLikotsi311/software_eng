@@ -37,6 +37,12 @@ class ApiConfiguration {
         return new JdbcSalespersonRepository(connections);
     }
 
+    /** Saves each new statement, and reads the saved ones for the history. */
+    @Bean
+    JdbcStatementRepository statementRepository(ConnectionFactory connections) {
+        return new JdbcStatementRepository(connections);
+    }
+
     /** Turns plan codes in requests into plans. */
     @Bean
     CommissionPlanFactory commissionPlanFactory() {
@@ -67,12 +73,13 @@ class ApiConfiguration {
     PayoutService payoutService(
             ConnectionFactory connections,
             JdbcSalespersonRepository salespeople,
+            JdbcStatementRepository statements,
             CommissionPlanFactory plans,
             StatementPublisher publisher) {
         return new PayoutService(
                 salespeople,
                 new JdbcDealRepository(connections),
-                new JdbcStatementRepository(connections),
+                statements,
                 plans,
                 new CommissionCalculator(),
                 publisher);

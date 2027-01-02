@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react'
-import { createStatement, loadOptions } from './api/client.ts'
-import type { CommissionStatement, Options, StatementRequest } from './api/types.ts'
+import { createStatement, loadHistory, loadOptions } from './api/client.ts'
+import type {
+  CommissionStatement,
+  Options,
+  SavedStatement,
+  StatementRequest,
+} from './api/types.ts'
 import { CommissionForm } from './components/CommissionForm.tsx'
+import { HistoryTable } from './components/HistoryTable.tsx'
 import { StatementView } from './components/StatementView.tsx'
 
 /**
- * The whole page: the form on one side and the latest statement on the other.
+ * The whole page: the form, the statement it produces, and the saved statements below.
  *
- * App keeps the state and calls the API. The two components only display what they
+ * App keeps the state and calls the API. The components only display what they
  * are given, much as `PayoutService` coordinates classes that each do one job.
  */
 export default function App() {
@@ -15,7 +21,12 @@ export default function App() {
   const [statement, setStatement] = useState<CommissionStatement | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  /** Increased by Try again, which makes the effect below run once more. */
+  const [history, setHistory] = useState<SavedStatement[] | null>(null)
+  /** Kept apart from `error`, so a history problem does not hide the form. */
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  /** Increased after each calculation, which loads the history again. */
+  const [savedCount, setSavedCount] = useState(0)
+  /** Increased by Try again, which makes the effects below run once more. */
   const [attempt, setAttempt] = useState(0)
 
   // Load the form's choices when the page opens, and again after each retry.
@@ -30,7 +41,23 @@ export default function App() {
     }
   }, [attempt])
 
-  /** Clears the error and loads the choices again. */
+  // Load the history when the page opens, after each retry, and after each calculation.
+  useEffect(() => {
+    let current = true
+    loadHistory()
+      .then((loaded) => {
+        if (current) {
+          setHistory(loaded)
+          setHistoryError(null)
+        }
+      })
+      .catch((problem: Error) => current && setHistoryError(problem.message))
+    return () => {
+      current = false
+    }
+  }, [attempt, savedCount])
+
+  /** Clears the error and loads everything again. */
   function retry() {
     setError(null)
     setAttempt((count) => count + 1)
@@ -46,6 +73,7 @@ export default function App() {
     setStatement(null)
     try {
       setStatement(await createStatement(request))
+      setSavedCount((count) => count + 1)
     } catch (problem) {
       setError((problem as Error).message)
     } finally {
@@ -88,6 +116,22 @@ export default function App() {
             )}
           </section>
         </div>
+      )}
+
+      {options && (
+        <section className="history" aria-labelledby="history-heading">
+          <h2 id="history-heading">Saved statements</h2>
+          {historyError && (
+            <div className="error" role="alert">
+              <p>{historyError}</p>
+              <button type="button" onClick={retry}>
+                Try again
+              </button>
+            </div>
+          )}
+          {!history && !historyError && <p>Loading…</p>}
+          {history && !historyError && <HistoryTable history={history} />}
+        </section>
       )}
     </main>
   )

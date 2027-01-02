@@ -201,6 +201,55 @@ button:disabled {
   font-size: 1rem;
 }
 
+/* History */
+.history {
+  margin-top: 3rem;
+}
+
+.history h2 {
+  margin: 0 0 1rem;
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--navy);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+th,
+td {
+  padding: 0.7rem 1rem;
+  text-align: left;
+}
+
+th {
+  color: var(--muted-on-white);
+  font-weight: 600;
+}
+
+td {
+  border-top: 1px solid var(--line-on-white);
+}
+
+.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+td.total {
+  font-weight: 700;
+}
+
 /* Errors */
 .error {
   display: flex;

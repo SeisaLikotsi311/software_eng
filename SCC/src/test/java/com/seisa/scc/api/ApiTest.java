@@ -2,6 +2,8 @@ package com.seisa.scc.api;
 
 import com.seisa.scc.config.ConnectionFactory;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -24,6 +26,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -135,6 +138,24 @@ class ApiTest {
 
         JSONAssert.assertEquals(
                 "{\"planCode\": \"FLAT\", \"totalPayout\": 3100.00}", response.body(), false);
+    }
+
+    @Test
+    void listsSavedStatementsNewestFirst() throws Exception {
+        post("{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\", \"planCode\": \"FLAT\"}");
+        post("{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\", \"planCode\": \"QUOTA\"}");
+
+        HttpResponse<String> response = get("/api/statements");
+
+        assertEquals(200, response.statusCode());
+        JSONArray history = new JSONArray(response.body());
+        JSONObject newest = history.getJSONObject(0);
+        assertEquals("QUOTA", newest.getJSONObject("statement").getString("planCode"));
+        assertEquals("2026-12", newest.getJSONObject("statement").getString("month"));
+        assertEquals("FLAT",
+                history.getJSONObject(1).getJSONObject("statement").getString("planCode"));
+        // Throws if the time is not in the ISO format the frontend expects.
+        Instant.parse(newest.getString("createdAt"));
     }
 
     /** Each bad request must explain itself and save nothing. */

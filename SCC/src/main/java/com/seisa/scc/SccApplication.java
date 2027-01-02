@@ -44,15 +44,16 @@ public final class SccApplication {
 
         ConnectionFactory connections = new JdbcConnectionFactory();
         CommissionPlanFactory plans = new CommissionPlanFactory();
+        JdbcStatementRepository statements = new JdbcStatementRepository(connections);
         PayoutService payouts = new PayoutService(
                 new JdbcSalespersonRepository(connections),
                 new JdbcDealRepository(connections),
-                new JdbcStatementRepository(connections),
+                statements,
                 plans,
                 new CommissionCalculator(),
                 createPublisher());
 
-        new ConsoleMenu(System.in, System.out, payouts, plans,
+        new ConsoleMenu(System.in, System.out, payouts, plans, statements,
                 SAMPLE_SALESPERSON_ID, SAMPLE_MONTH).run();
     }
 

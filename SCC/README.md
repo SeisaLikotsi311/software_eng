@@ -27,6 +27,7 @@ In scope:
 - Three commission plans
 - Optional bonuses
 - Printed payout statement
+- History of saved statements
 - Simple notifications after calculation
 
 Out of scope for now:
@@ -47,6 +48,7 @@ Java 25 and Maven are available locally. The REST API uses Spring Boot; the term
 | `CommissionPlan` | Rule that turns deals into base commission |
 | `Bonus` | Extra amount added after base commission |
 | `CommissionStatement` | Final result: deal count, revenue, base pay, bonuses, total |
+| `SavedStatement` | A stored statement, with its id and the time it was saved |
 | `CommissionCalculator` | Works out the payout for one salesperson and one month |
 | `PayoutService` | Closes a month: load, calculate, save, then publish |
 
@@ -95,7 +97,8 @@ Sales Commission Calculator
 3. Toggle new-logo bonus
 4. Toggle target bonus
 5. Calculate and print statement
-6. Exit
+6. Show saved statements
+7. Exit
 ```
 
 Option 1 uses the salesperson's own plan with both bonuses and ignores the settings below it. Option 5 uses the plan and bonuses chosen in options 2 to 4; until those are changed, that is the salesperson's own plan with no bonuses.
@@ -146,6 +149,8 @@ ConsoleMenu or StatementController
             -> PayrollNotifier
             -> SalesManagerNotifier
 ```
+
+History does not use this path, because nothing is calculated. Menu option 6 and `GET /api/statements` read straight from `StatementHistory`.
 
 If a step fails, the later steps do not run. The menu prints a message and stays open; the API returns an error response.
 
@@ -202,13 +207,14 @@ Does not work: jdbc:postgresql://USER:PASSWORD@HOST:5432/postgres
 
 ### React frontend
 
-The page in `frontend` has one form and one statement. It contains no commission rules: it sends the user's choices to the API and displays the answer.
+The page in `frontend` has a form, the statement it produces, and a list of saved statements. It contains no commission rules: it sends the user's choices to the API and displays the answer.
 
 | File in `frontend/src` | Job |
 | --- | --- |
 | `App.tsx` | Keeps the page's state and calls the API |
 | `components/CommissionForm.tsx` | Collects the choices |
 | `components/StatementView.tsx` | Displays a statement |
+| `components/HistoryTable.tsx` | Lists the saved statements |
 | `api/client.ts` | Sends requests and turns failures into readable messages |
 | `api/types.ts` | The JSON shapes, matching the Java records |
 | `format.ts` | Turns amounts, months, and codes into text |
@@ -222,6 +228,7 @@ During development, Vite passes `/api` requests on to port 8080 (see `vite.confi
 | `GET /api/salespeople` | List the salespeople |
 | `GET /api/plans` | List the plan codes |
 | `GET /api/bonuses` | List the bonus codes |
+| `GET /api/statements` | List the 50 most recently saved statements, newest first |
 | `POST /api/statements` | Calculate, save, and return a statement |
 
 With the API running, try it from a second terminal window:
@@ -258,7 +265,8 @@ Start the app fresh, then work down the table in order. The totals assume the de
 | `3`, `5` | Quota plan with the new-logo bonus | `6700.00` |
 | `4`, `5` | Quota plan with both bonuses | `7700.00` |
 | `2`, `GOLD` | Unknown plan | An error; the plan stays `QUOTA` |
-| `6` | Exit | |
+| `6` | Show the latest 10 saved statements | The runs above, newest first |
+| `7` | Exit | |
 
 ## Extending the app
 
@@ -316,7 +324,7 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | **SRP** | `Deal` holds data, `TieredCommissionPlan` holds a plan rule, `NewLogoBonus` holds a bonus rule, `StatementPrinter` handles layout, `PayrollNotifier` handles one notification, `ApiExceptionHandler` chooses HTTP error codes |
 | **OCP** | `CommissionCalculator` works with any new `CommissionPlan` or `Bonus` without being edited; the REST API was added without changing it or `PayoutService` |
 | **LSP** | `FlatCommissionPlan`, `TieredCommissionPlan`, and `QuotaCommissionPlan` accept the same inputs and return an amount rounded to cents |
-| **ISP** | `Notifier`, `Bonus`, `ConnectionFactory`, and the repository interfaces have one method each; listing salespeople is a separate `SalespersonDirectory`, so `PayoutService` does not depend on it |
+| **ISP** | `Notifier`, `Bonus`, `ConnectionFactory`, and the repository interfaces have one method each; listing salespeople is a separate `SalespersonDirectory` and reading saved statements a separate `StatementHistory`, so `PayoutService` does not depend on either |
 | **DIP** | `PayoutService` depends on `SalespersonRepository`, `DealRepository`, and `StatementRepository`; `SccApplication` and `ApiConfiguration` supply the JDBC versions |
 
 | Pattern | Classes |
@@ -347,6 +355,8 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | Spring is only used in the `api` package | The commission rules stay plain Java, so they can be tested and used without Spring. |
 | Calculating is a `POST` | Every call saves a row. A `GET` should never change data, because browsers may repeat it. |
 | A repeated bonus code is used once | Sending `TARGET` twice must not pay the target bonus twice. |
+| History shows stored amounts and never recalculates | A past payout must stay as it was paid, even if the rules change later. |
+| `SavedStatement` wraps `CommissionStatement` | The id and time only exist after saving, so a new statement has no empty fields. |
 | The frontend contains no commission rules | The rules exist once, in Java. The terminal and the web page cannot disagree about a payout. |
 | The Calculate button is disabled while it works | Every calculation saves a row, so a double click must not save two. |
 | The API only listens on this computer | It shows pay data and has no login yet. |

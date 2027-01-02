@@ -5,10 +5,12 @@ import com.seisa.scc.config.ConnectionFactory;
 import com.seisa.scc.domain.CommissionStatement;
 import com.seisa.scc.domain.Deal;
 import com.seisa.scc.domain.Salesperson;
+import com.seisa.scc.domain.SavedStatement;
 import com.seisa.scc.plan.CommissionPlanFactory;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -41,7 +43,7 @@ class JdbcRepositoriesTest {
     private static EmbeddedPostgres postgres;
     private static JdbcSalespersonRepository salespeople;
     private static DealRepository deals;
-    private static StatementRepository statements;
+    private static JdbcStatementRepository statements;
 
     @BeforeAll
     static void startDatabase() throws IOException, SQLException {
@@ -69,6 +71,12 @@ class JdbcRepositoriesTest {
         if (postgres != null) {
             postgres.close();
         }
+    }
+
+    /** Each test starts without saved statements, so tests cannot affect each other. */
+    @BeforeEach
+    void clearStatements() throws SQLException {
+        run("delete from commission_statements");
     }
 
     @Test
@@ -150,6 +158,36 @@ class JdbcRepositoriesTest {
             assertEquals(new BigDecimal("1500.00"), row.getBigDecimal("bonuses"));
             assertEquals(new BigDecimal("6340.00"), row.getBigDecimal("total_payout"));
         }
+    }
+
+    /** Saves for two people, and checks that reading gives back exactly what was saved. */
+    @Test
+    void readsTheLatestStatementsNewestFirst() {
+        CommissionStatement oldest = sampleStatement("sp-amina");
+        CommissionStatement middle = CommissionStatement.builder()
+                .salesperson(salespeople.findById("sp-other").orElseThrow())
+                .planCode("FLAT")
+                .month(YearMonth.of(2027, 1))
+                .dealCount(1)
+                .revenue(new BigDecimal("100.00"))
+                .baseCommission(new BigDecimal("5.00"))
+                .bonuses(new BigDecimal("0.00"))
+                .build();
+        statements.save(oldest);
+        statements.save(middle);
+        statements.save(oldest);
+
+        List<SavedStatement> latest = statements.findLatest(2);
+
+        assertEquals(List.of(oldest, middle),
+                latest.stream().map(SavedStatement::statement).toList());
+        assertTrue(latest.get(0).id() > latest.get(1).id());
+        assertTrue(!latest.get(0).createdAt().isBefore(latest.get(1).createdAt()));
+    }
+
+    @Test
+    void returnsAnEmptyHistory() {
+        assertEquals(List.of(), statements.findLatest(10));
     }
 
     /** The table requires a known salesperson, so this insert is rejected. */
