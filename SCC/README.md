@@ -1,6 +1,6 @@
 # Sales Commission Calculator
 
-Java app that calculates a salesperson's monthly commission and produces a payout statement. Use it from the terminal or through a REST API. A React frontend that calls the API is the next step.
+Java app that calculates a salesperson's monthly commission and produces a payout statement. Use it from the terminal, or in the browser through a React frontend that calls a REST API.
 
 This is project 1 in `software_eng`.
 
@@ -21,7 +21,7 @@ The rules change more often than the rest of the app. A new plan, bonus, or noti
 In scope:
 
 - Console interaction
-- REST API for a React frontend
+- REST API and a React frontend
 - Postgres on Supabase for salespeople, deals, and saved statements
 - One salesperson run at a time
 - Three commission plans
@@ -126,7 +126,7 @@ There are two ways in, and both use the same `PayoutService`:
 | Started by | `SccApplication` | `ApiApplication` |
 | Classes connected by | `SccApplication`, by hand | `ApiConfiguration`, through Spring |
 | Takes the user's choices | `ConsoleMenu` | `StatementController` |
-| Shows the statement | `StatementPrinter` | JSON in the response |
+| Shows the statement | `StatementPrinter` | JSON in the response, displayed by the React app |
 
 Menu options 1 and 5, and `POST /api/statements`, follow this path:
 
@@ -178,7 +178,14 @@ mvn -q compile exec:java     # terminal app
 mvn spring-boot:run          # REST API on http://localhost:8080, stop with Ctrl+C
 ```
 
-Run the tests with `mvn test`. They use a temporary local Postgres and never contact Supabase.
+5. For the web page, leave the API running and open a second terminal window in `SCC/frontend`:
+
+```
+npm install                  # first time only
+npm run dev                  # then open http://localhost:5173
+```
+
+Run the tests with `mvn test`. They use a temporary local Postgres and never contact Supabase. Run the frontend tests with `npm test` in `SCC/frontend`; they need no server.
 
 ### Database URL
 
@@ -192,6 +199,21 @@ Does not work: jdbc:postgresql://USER:PASSWORD@HOST:5432/postgres
 - Do not leave square brackets around the password.
 - Symbols in the password must be URL-encoded: `&` becomes `%26`, `%` becomes `%25`, `+` becomes `%2B`, `#` becomes `%23`, `@` becomes `%40`. A password of only letters and numbers avoids this.
 - Run the `export` line again in each new terminal window, and after changing `.env`.
+
+### React frontend
+
+The page in `frontend` has one form and one statement. It contains no commission rules: it sends the user's choices to the API and displays the answer.
+
+| File in `frontend/src` | Job |
+| --- | --- |
+| `App.tsx` | Keeps the page's state and calls the API |
+| `components/CommissionForm.tsx` | Collects the choices |
+| `components/StatementView.tsx` | Displays a statement |
+| `api/client.ts` | Sends requests and turns failures into readable messages |
+| `api/types.ts` | The JSON shapes, matching the Java records |
+| `format.ts` | Turns amounts, months, and codes into text |
+
+During development, Vite passes `/api` requests on to port 8080 (see `vite.config.ts`). Plan and bonus choices come from the API, so new ones appear without a frontend change.
 
 ### REST API
 
@@ -325,4 +347,6 @@ Patterns to leave for later unless they appear naturally: Singleton, Adapter, De
 | Spring is only used in the `api` package | The commission rules stay plain Java, so they can be tested and used without Spring. |
 | Calculating is a `POST` | Every call saves a row. A `GET` should never change data, because browsers may repeat it. |
 | A repeated bonus code is used once | Sending `TARGET` twice must not pay the target bonus twice. |
+| The frontend contains no commission rules | The rules exist once, in Java. The terminal and the web page cannot disagree about a payout. |
+| The Calculate button is disabled while it works | Every calculation saves a row, so a double click must not save two. |
 | The API only listens on this computer | It shows pay data and has no login yet. |
