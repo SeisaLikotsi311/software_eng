@@ -84,7 +84,7 @@ h1 {
 }
 
 select,
-input[type='month'] {
+input:not([type='checkbox']) {
   width: 100%;
   min-height: 2.75rem;
   padding: 0 0.75rem;
@@ -199,6 +199,60 @@ button:disabled {
 .statement .total dt {
   color: inherit;
   font-size: 1rem;
+}
+
+/* Says whether the statement is a preview, and offers to close the month. */
+.status {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+}
+
+.close-month {
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+  margin-top: 1.25rem;
+}
+
+.close-month p {
+  margin: 0;
+}
+
+/* Forms that add data: closed until needed, side by side when there is room. */
+.additions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+  margin-top: 3rem;
+}
+
+details {
+  border: 1px solid var(--line-on-navy);
+  border-radius: 8px;
+}
+
+summary {
+  padding: 0.85rem 1.25rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details .form {
+  padding: 0.5rem 1.25rem 1.25rem;
+}
+
+.result {
+  margin: 0;
+}
+
+/* Errors are white like the other error boxes, because red is hard to read on blue. */
+.result.failed {
+  padding: 0.6rem 0.85rem;
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--error);
 }
 
 /* History */

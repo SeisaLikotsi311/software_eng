@@ -14,7 +14,7 @@ import java.util.List;
  * <p>Like {@link StatementPrinter}, it only decides how the values look.
  */
 public final class HistoryPrinter {
-    private static final String ROW = "%-16s  %-20s  %-7s  %-8s  %12s%n";
+    private static final String ROW = "%-16s  %-20s  %-7s  %-8s  %12s  %12s  %12s%n";
 
     private final PrintStream out;
     private final DateTimeFormatter savedFormat;
@@ -34,11 +34,14 @@ public final class HistoryPrinter {
             out.println("No statements have been saved yet.");
             return;
         }
-        out.printf(ROW, "Saved", "Salesperson", "Month", "Plan", "Total payout");
+        out.printf(ROW, "Saved", "Salesperson", "Month", "Plan",
+                "Base", "Bonuses", "Total payout");
         for (SavedStatement saved : history) {
             CommissionStatement statement = saved.statement();
             out.printf(ROW, savedFormat.format(saved.createdAt()), statement.salespersonName(),
                     statement.month(), statement.planCode(),
+                    statement.baseCommission().toPlainString(),
+                    statement.bonuses().toPlainString(),
                     statement.totalPayout().toPlainString());
         }
     }

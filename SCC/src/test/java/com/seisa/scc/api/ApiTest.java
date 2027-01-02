@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -82,6 +83,12 @@ class ApiTest {
         }
     }
 
+    /** Each test starts with every month open. */
+    @BeforeEach
+    void reopenMonths() throws SQLException {
+        execute("delete from commission_statements");
+    }
+
     @AfterEach
     void restoreDatabase() {
         databaseDown = false;
@@ -120,6 +127,35 @@ class ApiTest {
         assertEquals(before + 1, savedStatements());
     }
 
+    /** A preview gives the same numbers as closing, but leaves no trace. */
+    @Test
+    void previewsWithoutSaving() throws Exception {
+        String body = "{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\"}";
+
+        HttpResponse<String> preview = post("/api/statements/preview", body);
+
+        assertEquals(200, preview.statusCode());
+        assertEquals(0, savedStatements());
+        assertJson(201, preview.body(), post(body));
+    }
+
+    @Test
+    void refusesToCloseAMonthTwiceOrAddDealsToIt() throws Exception {
+        String body = "{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\"}";
+        post(body);
+
+        HttpResponse<String> second = post(body);
+        HttpResponse<String> deal = post("/api/deals", "{\"salespersonId\": \"sp-amina\","
+                + " \"product\": \"CRM\", \"amount\": 1, \"closeDate\": \"2026-12-31\","
+                + " \"newLogo\": false}");
+
+        assertEquals(409, second.statusCode());
+        assertTrue(second.body().contains("December 2026 is already closed for Amina Dlamini"));
+        assertEquals(409, deal.statusCode());
+        assertEquals(1, savedStatements());
+        assertEquals(200, post("/api/statements/preview", body).statusCode());
+    }
+
     @Test
     void usesTheOwnPlanAndNoBonusesWhenLeftOut() throws Exception {
         HttpResponse<String> response =
@@ -143,7 +179,7 @@ class ApiTest {
     @Test
     void listsSavedStatementsNewestFirst() throws Exception {
         post("{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\", \"planCode\": \"FLAT\"}");
-        post("{\"salespersonId\": \"sp-amina\", \"month\": \"2026-12\", \"planCode\": \"QUOTA\"}");
+        post("{\"salespersonId\": \"sp-amina\", \"month\": \"2026-11\", \"planCode\": \"QUOTA\"}");
 
         HttpResponse<String> response = get("/api/statements");
 
@@ -151,11 +187,52 @@ class ApiTest {
         JSONArray history = new JSONArray(response.body());
         JSONObject newest = history.getJSONObject(0);
         assertEquals("QUOTA", newest.getJSONObject("statement").getString("planCode"));
-        assertEquals("2026-12", newest.getJSONObject("statement").getString("month"));
+        assertEquals("2026-11", newest.getJSONObject("statement").getString("month"));
         assertEquals("FLAT",
                 history.getJSONObject(1).getJSONObject("statement").getString("planCode"));
         // Throws if the time is not in the ISO format the frontend expects.
         Instant.parse(newest.getString("createdAt"));
+    }
+
+    /** Adds a person and a deal over HTTP, then calculates with them. */
+    @Test
+    void addedSalespeopleAndDealsCountTowardAStatement() throws Exception {
+        HttpResponse<String> person = post("/api/salespeople",
+                "{\"name\": \" Zanele Mokoena \", \"planCode\": \"FLAT\", \"monthlyQuota\": 1000}");
+        assertEquals(201, person.statusCode(), person.body());
+        String id = new JSONObject(person.body()).getString("id");
+        try {
+            HttpResponse<String> deal = post("/api/deals", "{\"salespersonId\": \"" + id
+                    + "\", \"product\": \"CRM\", \"amount\": 2500.5,"
+                    + " \"closeDate\": \"2026-12-31\", \"newLogo\": true}");
+            assertEquals(201, deal.statusCode(), deal.body());
+            HttpResponse<String> statement = post("{\"salespersonId\": \"" + id
+                    + "\", \"month\": \"2026-12\", \"bonuses\": [\"NEW_LOGO\", \"TARGET\"]}");
+
+            JSONAssert.assertEquals("""
+                    {"salespersonName": "Zanele Mokoena", "planCode": "FLAT", "dealCount": 1,
+                     "revenue": 2500.50, "baseCommission": 125.03, "totalPayout": 1625.03}
+                    """, statement.body(), false);
+        } finally {
+            for (String table : new String[] {"commission_statements", "deals"}) {
+                execute("delete from " + table + " where salesperson_id = '" + id + "'");
+            }
+            execute("delete from salespeople where id = '" + id + "'");
+        }
+    }
+
+    @Test
+    void explainsRejectedEntries() throws Exception {
+        HttpResponse<String> person = post("/api/salespeople",
+                "{\"name\": \"Ben\", \"planCode\": \"FLAT\", \"monthlyQuota\": 0}");
+        HttpResponse<String> deal = post("/api/deals", "{\"salespersonId\": \"nobody\","
+                + " \"product\": \"CRM\", \"amount\": 1, \"closeDate\": \"2026-12-31\","
+                + " \"newLogo\": false}");
+
+        assertEquals(400, person.statusCode());
+        assertTrue(person.body().contains("Monthly quota must be more than zero"));
+        assertEquals(400, deal.statusCode());
+        assertTrue(deal.body().contains("No salesperson with id nobody"));
     }
 
     /** Each bad request must explain itself and save nothing. */
@@ -201,7 +278,12 @@ class ApiTest {
 
     /** Sends a JSON body to the statements endpoint. */
     private HttpResponse<String> post(String json) throws Exception {
-        return send(HttpRequest.newBuilder(uri("/api/statements"))
+        return post("/api/statements", json);
+    }
+
+    /** Sends a JSON body to any endpoint. */
+    private HttpResponse<String> post(String path, String json) throws Exception {
+        return send(HttpRequest.newBuilder(uri(path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build());
@@ -220,6 +302,14 @@ class ApiTest {
             throws Exception {
         assertEquals(status, response.statusCode(), response.body());
         JSONAssert.assertEquals(expected, response.body(), true);
+    }
+
+    /** Runs one SQL statement against the temporary database. */
+    private static void execute(String sql) throws SQLException {
+        try (Connection connection = postgres.getPostgresDatabase().getConnection();
+             Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        }
     }
 
     /** Counts the rows saved so far. */

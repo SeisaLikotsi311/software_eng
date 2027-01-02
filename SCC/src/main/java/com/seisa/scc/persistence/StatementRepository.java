@@ -1,6 +1,7 @@
 package com.seisa.scc.persistence;
 
 import com.seisa.scc.domain.CommissionStatement;
+import com.seisa.scc.domain.MonthClosedException;
 
 /**
  * Saves a finished payout.
@@ -14,7 +15,9 @@ import com.seisa.scc.domain.CommissionStatement;
  */
 public interface StatementRepository {
     /**
-     * Inserts one calculated statement.
+     * Inserts one calculated statement, which closes that month for the salesperson.
+     *
+     * @throws MonthClosedException when the month already has a statement
      */
     void save(CommissionStatement statement);
 }

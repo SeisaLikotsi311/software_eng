@@ -5,6 +5,8 @@ import com.seisa.scc.calculation.CommissionCalculator;
 import com.seisa.scc.calculation.PayoutService;
 import com.seisa.scc.config.ConnectionFactory;
 import com.seisa.scc.config.JdbcConnectionFactory;
+import com.seisa.scc.entry.DealService;
+import com.seisa.scc.entry.SalespersonService;
 import com.seisa.scc.notify.PayrollNotifier;
 import com.seisa.scc.notify.SalesManagerNotifier;
 import com.seisa.scc.notify.StatementPublisher;
@@ -14,6 +16,8 @@ import com.seisa.scc.persistence.JdbcStatementRepository;
 import com.seisa.scc.plan.CommissionPlanFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
 
 /**
  * Creates the objects the API needs and connects them.
@@ -31,10 +35,16 @@ class ApiConfiguration {
         return new JdbcConnectionFactory();
     }
 
-    /** Looks up one salesperson for a calculation, and lists all of them for the dropdown. */
+    /** Looks up, lists, and adds salespeople. */
     @Bean
     JdbcSalespersonRepository salespersonRepository(ConnectionFactory connections) {
         return new JdbcSalespersonRepository(connections);
+    }
+
+    /** Loads deals for a calculation, and adds new ones. */
+    @Bean
+    JdbcDealRepository dealRepository(ConnectionFactory connections) {
+        return new JdbcDealRepository(connections);
     }
 
     /** Saves each new statement, and reads the saved ones for the history. */
@@ -71,17 +81,33 @@ class ApiConfiguration {
     /** Builds the same service the terminal menu uses. */
     @Bean
     PayoutService payoutService(
-            ConnectionFactory connections,
             JdbcSalespersonRepository salespeople,
+            JdbcDealRepository deals,
             JdbcStatementRepository statements,
             CommissionPlanFactory plans,
             StatementPublisher publisher) {
         return new PayoutService(
                 salespeople,
-                new JdbcDealRepository(connections),
+                deals,
                 statements,
                 plans,
                 new CommissionCalculator(),
                 publisher);
+    }
+
+    /** Checks and adds salespeople, as the terminal does. */
+    @Bean
+    SalespersonService salespersonService(
+            JdbcSalespersonRepository salespeople, CommissionPlanFactory plans) {
+        return new SalespersonService(salespeople, plans);
+    }
+
+    /** Checks and adds deals, as the terminal does. */
+    @Bean
+    DealService dealService(
+            JdbcDealRepository deals,
+            JdbcSalespersonRepository salespeople,
+            JdbcStatementRepository statements) {
+        return new DealService(deals, salespeople, statements, Clock.systemDefaultZone());
     }
 }

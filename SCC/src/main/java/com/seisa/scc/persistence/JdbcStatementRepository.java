@@ -2,6 +2,7 @@ package com.seisa.scc.persistence;
 
 import com.seisa.scc.config.ConnectionFactory;
 import com.seisa.scc.domain.CommissionStatement;
+import com.seisa.scc.domain.MonthClosedException;
 import com.seisa.scc.domain.SavedStatement;
 
 import java.sql.Connection;
@@ -17,11 +18,14 @@ import java.util.List;
 /**
  * Saves and reads statements in the Postgres {@code commission_statements} table.
  *
- * <p>Every save adds a row, so calculating the same month twice keeps both
- * results. The {@code created_at} column shows which one is newer.
+ * <p>The table accepts one statement per salesperson and month. The database enforces
+ * that itself, so it holds even when two people close a month at the same moment.
  */
 public final class JdbcStatementRepository
-        implements StatementRepository, StatementHistory {
+        implements StatementRepository, StatementHistory, ClosedMonths {
+    /** Postgres error code for a row that breaks a unique index. */
+    private static final String UNIQUE_VIOLATION = "23505";
+
     private static final String INSERT = """
             insert into commission_statements
                 (salesperson_id, plan_code, month, deal_count,
@@ -39,6 +43,11 @@ public final class JdbcStatementRepository
             limit ?
             """;
 
+    private static final String IS_CLOSED = """
+            select exists (
+                select 1 from commission_statements where salesperson_id = ? and month = ?)
+            """;
+
     private final ConnectionFactory connections;
 
     /**
@@ -52,7 +61,7 @@ public final class JdbcStatementRepository
      * {@inheritDoc}
      * The month is stored as its first day, because Postgres has no year-month type.
      *
-     * @throws DataAccessException when the insert fails
+     * @throws DataAccessException when the insert fails for another reason
      */
     @Override
     public void save(CommissionStatement statement) {
@@ -68,6 +77,10 @@ public final class JdbcStatementRepository
             insert.setBigDecimal(8, statement.totalPayout());
             insert.executeUpdate();
         } catch (SQLException e) {
+            if (UNIQUE_VIOLATION.equals(e.getSQLState())) {
+                throw new MonthClosedException(
+                        statement.month(), statement.salespersonName());
+            }
             throw new DataAccessException(
                     "Could not save the statement for salesperson " + statement.salespersonId()
                             + " in " + statement.month(), e);
@@ -93,6 +106,27 @@ public final class JdbcStatementRepository
             }
         } catch (SQLException e) {
             throw new DataAccessException("Could not load saved statements", e);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws DataAccessException when the query fails
+     */
+    @Override
+    public boolean isClosed(String salespersonId, YearMonth month) {
+        try (Connection connection = connections.open();
+             PreparedStatement query = connection.prepareStatement(IS_CLOSED)) {
+            query.setString(1, salespersonId);
+            query.setObject(2, month.atDay(1));
+            try (ResultSet row = query.executeQuery()) {
+                row.next();
+                return row.getBoolean(1);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Could not check whether " + month + " is closed", e);
         }
     }
 

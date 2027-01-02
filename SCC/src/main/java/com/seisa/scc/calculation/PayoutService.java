@@ -1,6 +1,5 @@
 package com.seisa.scc.calculation;
 
-import com.seisa.scc.bonus.Bonus;
 import com.seisa.scc.domain.CommissionStatement;
 import com.seisa.scc.domain.Deal;
 import com.seisa.scc.domain.Salesperson;
@@ -11,11 +10,11 @@ import com.seisa.scc.persistence.StatementRepository;
 import com.seisa.scc.plan.CommissionPlan;
 import com.seisa.scc.plan.CommissionPlanFactory;
 
-import java.time.YearMonth;
 import java.util.List;
 
 /**
- * Closes one month for one salesperson: load, calculate, save, then publish.
+ * Previews or closes one month for one salesperson. Closing means load, calculate, save,
+ * then publish.
  *
  * <p>Each step belongs to another class; this one only puts them in order. It
  * depends on the repository interfaces, so it does not know about Postgres
@@ -56,36 +55,36 @@ public final class PayoutService {
     }
 
     /**
-     * Closes the month using the plan stored on the salesperson.
+     * Calculates a statement without saving it or telling anyone. It can be repeated
+     * freely, for example to compare plans, and also works for a closed month.
+     *
+     * @return the statement as it would be if the month were closed now
+     * @throws IllegalArgumentException when the salesperson does not exist or their
+     *                                  stored plan code is unknown
+     */
+    public CommissionStatement preview(PayoutRequest request) {
+        Salesperson salesperson = load(request.salespersonId());
+        CommissionPlan plan = request.plan() != null
+                ? request.plan()
+                : plans.create(salesperson.planCode());
+        List<Deal> closed =
+                deals.findBySalespersonAndMonth(salesperson.id(), request.month());
+        return calculator.calculate(
+                salesperson, request.month(), closed, plan, request.bonuses());
+    }
+
+    /**
+     * Closes the month: calculates, saves, and publishes. This works once for each
+     * salesperson and month. Saving rejects a second attempt before anything is
+     * published, so payroll only hears about a month once.
      *
      * @return the saved statement
      * @throws IllegalArgumentException when the salesperson does not exist or their
      *                                  stored plan code is unknown
+     * @throws com.seisa.scc.domain.MonthClosedException when the month is already closed
      */
-    public CommissionStatement closeMonth(
-            String salespersonId, YearMonth month, List<Bonus> bonuses) {
-        Salesperson salesperson = load(salespersonId);
-        return close(salesperson, month, plans.create(salesperson.planCode()), bonuses);
-    }
-
-    /**
-     * Closes the month using {@code plan} instead of the stored one. The plan
-     * stored on the salesperson is not changed.
-     *
-     * @return the saved statement
-     * @throws IllegalArgumentException when the salesperson does not exist
-     */
-    public CommissionStatement closeMonth(
-            String salespersonId, YearMonth month, CommissionPlan plan, List<Bonus> bonuses) {
-        return close(load(salespersonId), month, plan, bonuses);
-    }
-
-    /** Runs the steps shared by both ways of choosing a plan. */
-    private CommissionStatement close(
-            Salesperson salesperson, YearMonth month, CommissionPlan plan, List<Bonus> bonuses) {
-        List<Deal> closed = deals.findBySalespersonAndMonth(salesperson.id(), month);
-        CommissionStatement statement =
-                calculator.calculate(salesperson, month, closed, plan, bonuses);
+    public CommissionStatement closeMonth(PayoutRequest request) {
+        CommissionStatement statement = preview(request);
         statements.save(statement);
         publisher.publish(statement);
         return statement;

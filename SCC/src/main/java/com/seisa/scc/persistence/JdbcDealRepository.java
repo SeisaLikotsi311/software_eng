@@ -13,11 +13,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Loads closed deals from the Postgres {@code deals} table.
+ * Loads and adds closed deals in the Postgres {@code deals} table.
  *
  * <p>Each call opens its own connection and closes it before returning.
  */
-public final class JdbcDealRepository implements DealRepository {
+public final class JdbcDealRepository implements DealRepository, DealWriter {
     /**
      * The month is a range that includes its first day and excludes the first day
      * of the next month, so the length of the month does not matter.
@@ -29,6 +29,11 @@ public final class JdbcDealRepository implements DealRepository {
               and close_date >= ?
               and close_date < ?
             order by close_date, id
+            """;
+
+    private static final String INSERT = """
+            insert into deals (id, salesperson_id, product, amount, close_date, new_logo)
+            values (?, ?, ?, ?, ?, ?)
             """;
 
     private final ConnectionFactory connections;
@@ -64,6 +69,27 @@ public final class JdbcDealRepository implements DealRepository {
         } catch (SQLException e) {
             throw new DataAccessException(
                     "Could not load deals for salesperson " + salespersonId + " in " + month, e);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws DataAccessException when the insert fails
+     */
+    @Override
+    public void add(Deal deal) {
+        try (Connection connection = connections.open();
+             PreparedStatement insert = connection.prepareStatement(INSERT)) {
+            insert.setString(1, deal.id());
+            insert.setString(2, deal.salespersonId());
+            insert.setString(3, deal.product());
+            insert.setBigDecimal(4, deal.amount());
+            insert.setObject(5, deal.closeDate());
+            insert.setBoolean(6, deal.newLogo());
+            insert.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not add deal " + deal.product(), e);
         }
     }
 

@@ -8,9 +8,12 @@ const SAMPLE_MONTH = '2026-12'
 interface CommissionFormProps {
   /** Choices loaded from the API. Must contain at least one salesperson. */
   options: Options
+  /** Id of the person selected on the page, shared with the deal form. */
+  salespersonId: string
+  onSalespersonChange: (id: string) => void
   /** True while a calculation is running. */
   busy: boolean
-  /** Called with the user's choices when they press Calculate. */
+  /** Called with the user's choices when they press Preview. */
   onSubmit: (request: StatementRequest) => void
 }
 
@@ -20,8 +23,13 @@ interface CommissionFormProps {
  * It only reports what was chosen. It does not call the API or know any commission
  * rules, which stay in the Java code.
  */
-export function CommissionForm({ options, busy, onSubmit }: CommissionFormProps) {
-  const [salespersonId, setSalespersonId] = useState(options.salespeople[0].id)
+export function CommissionForm({
+  options,
+  salespersonId,
+  onSalespersonChange,
+  busy,
+  onSubmit,
+}: CommissionFormProps) {
   const [month, setMonth] = useState(SAMPLE_MONTH)
   /** An empty string means the salesperson's own plan. */
   const [planCode, setPlanCode] = useState('')
@@ -50,7 +58,7 @@ export function CommissionForm({ options, busy, onSubmit }: CommissionFormProps)
           id="salesperson"
           aria-describedby="quota"
           value={salespersonId}
-          onChange={(event) => setSalespersonId(event.target.value)}
+          onChange={(event) => onSalespersonChange(event.target.value)}
         >
           {options.salespeople.map((person) => (
             <option key={person.id} value={person.id}>
@@ -106,9 +114,8 @@ export function CommissionForm({ options, busy, onSubmit }: CommissionFormProps)
         ))}
       </fieldset>
 
-      {/* Disabled while busy, because every calculation saves a row. */}
       <button type="submit" disabled={busy}>
-        {busy ? 'Calculating…' : 'Calculate and save'}
+        {busy ? 'Working…' : 'Preview statement'}
       </button>
     </form>
   )

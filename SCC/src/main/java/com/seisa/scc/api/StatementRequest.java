@@ -4,10 +4,10 @@ import java.time.YearMonth;
 import java.util.List;
 
 /**
- * The JSON body of {@code POST /api/statements}.
+ * The JSON body for previewing a statement and for closing a month.
  *
  * @param salespersonId who to pay; required
- * @param month month to close, written as {@code 2026-12}; required
+ * @param month month to calculate, written as {@code 2026-12}; required
  * @param planCode plan to use, or {@code null} for the salesperson's own plan
  * @param bonuses codes of the bonuses to apply; leaving it out means none
  */

@@ -1,5 +1,6 @@
 package com.seisa.scc.api;
 
+import com.seisa.scc.domain.MonthClosedException;
 import com.seisa.scc.persistence.DataAccessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail badRequest(IllegalArgumentException error) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, error.getMessage());
+    }
+
+    /** Answers 409 Conflict: the request is valid, but the month is already closed. */
+    @ExceptionHandler(MonthClosedException.class)
+    ProblemDetail monthClosed(MonthClosedException error) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, error.getMessage());
     }
 
     /**

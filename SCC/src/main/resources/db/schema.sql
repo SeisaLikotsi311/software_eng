@@ -27,6 +27,11 @@ create table if not exists commission_statements (
     created_at timestamptz not null default now()
 );
 
+-- A month can only be closed once per salesperson, so payroll is never told to pay twice.
+-- The database enforces this, so it holds even when two people close at the same moment.
+create unique index if not exists commission_statements_one_per_month
+    on commission_statements (salesperson_id, month);
+
 -- Supabase can expose tables in the public schema through its web API. With row level
 -- security on and no policies defined, that API can read and change nothing. The app is
 -- unaffected because it connects as the owner of these tables.

@@ -12,6 +12,24 @@ export interface Salesperson {
   monthlyQuota: number
 }
 
+/** What is entered to add a salesperson. Matches `NewSalesperson`. */
+export type NewSalesperson = Omit<Salesperson, 'id'>
+
+/** One closed sale. Matches `Deal`. */
+export interface Deal {
+  id: string
+  salespersonId: string
+  product: string
+  amount: number
+  /** Written as `2026-12-31`. Decides which month the deal counts toward. */
+  closeDate: string
+  /** True when the customer is new. */
+  newLogo: boolean
+}
+
+/** What is entered to add a deal. Matches `NewDeal`. */
+export type NewDeal = Omit<Deal, 'id'>
+
 /** The user's choices. Matches `StatementRequest`. */
 export interface StatementRequest {
   salespersonId: string

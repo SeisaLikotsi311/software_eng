@@ -1,9 +1,11 @@
 package com.seisa.scc.persistence;
 
+import com.seisa.scc.SampleData;
 import com.seisa.scc.calculation.CommissionCalculator;
 import com.seisa.scc.config.ConnectionFactory;
 import com.seisa.scc.domain.CommissionStatement;
 import com.seisa.scc.domain.Deal;
+import com.seisa.scc.domain.MonthClosedException;
 import com.seisa.scc.domain.Salesperson;
 import com.seisa.scc.domain.SavedStatement;
 import com.seisa.scc.plan.CommissionPlanFactory;
@@ -27,6 +29,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -42,7 +45,7 @@ class JdbcRepositoriesTest {
 
     private static EmbeddedPostgres postgres;
     private static JdbcSalespersonRepository salespeople;
-    private static DealRepository deals;
+    private static JdbcDealRepository deals;
     private static JdbcStatementRepository statements;
 
     @BeforeAll
@@ -173,16 +176,41 @@ class JdbcRepositoriesTest {
                 .baseCommission(new BigDecimal("5.00"))
                 .bonuses(new BigDecimal("0.00"))
                 .build();
+        CommissionStatement newest = CommissionStatement.builder()
+                .salesperson(SampleData.AMINA)
+                .planCode("QUOTA")
+                .month(YearMonth.of(2026, 11))
+                .dealCount(0)
+                .revenue(new BigDecimal("0.00"))
+                .baseCommission(new BigDecimal("0.00"))
+                .bonuses(new BigDecimal("0.00"))
+                .build();
         statements.save(oldest);
         statements.save(middle);
-        statements.save(oldest);
+        statements.save(newest);
 
         List<SavedStatement> latest = statements.findLatest(2);
 
-        assertEquals(List.of(oldest, middle),
+        assertEquals(List.of(newest, middle),
                 latest.stream().map(SavedStatement::statement).toList());
         assertTrue(latest.get(0).id() > latest.get(1).id());
         assertTrue(!latest.get(0).createdAt().isBefore(latest.get(1).createdAt()));
+    }
+
+    /** The database itself refuses the second statement, and keeps the first. */
+    @Test
+    void closesAMonthOnlyOncePerSalesperson() {
+        assertFalse(statements.isClosed("sp-amina", DECEMBER));
+        statements.save(sampleStatement("sp-amina"));
+
+        MonthClosedException error = assertThrows(MonthClosedException.class,
+                () -> statements.save(sampleStatement("sp-amina")));
+        statements.save(sampleStatement("sp-other"));
+
+        assertEquals("December 2026 is already closed for Amina Dlamini", error.getMessage());
+        assertTrue(statements.isClosed("sp-amina", DECEMBER));
+        assertFalse(statements.isClosed("sp-amina", DECEMBER.minusMonths(1)));
+        assertEquals(2, statements.findLatest(10).size());
     }
 
     @Test
@@ -195,6 +223,28 @@ class JdbcRepositoriesTest {
     void reportsStatementsThatCannotBeSaved() {
         assertThrows(DataAccessException.class,
                 () -> statements.save(sampleStatement("nobody")));
+    }
+
+    /** Uses its own person and month, and removes them, so other tests are not affected. */
+    @Test
+    void addsASalespersonAndADeal() throws SQLException {
+        Salesperson ben =
+                new Salesperson("sp-new", "Ben Nkosi", "FLAT", new BigDecimal("10000.00"));
+        Deal deal = new Deal("deal-new", "sp-new", "CRM", new BigDecimal("2500.50"),
+                LocalDate.of(2026, 10, 31), true);
+        try {
+            salespeople.add(ben);
+            deals.add(deal);
+
+            assertEquals(Optional.of(ben), salespeople.findById("sp-new"));
+            assertEquals(List.of(deal),
+                    deals.findBySalespersonAndMonth("sp-new", YearMonth.of(2026, 10)));
+            assertThrows(DataAccessException.class, () -> salespeople.add(ben));
+            assertThrows(DataAccessException.class, () -> deals.add(deal));
+        } finally {
+            run("delete from deals where id = 'deal-new'");
+            run("delete from salespeople where id = 'sp-new'");
+        }
     }
 
     @Test

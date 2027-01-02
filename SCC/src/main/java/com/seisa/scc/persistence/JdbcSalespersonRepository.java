@@ -12,13 +12,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Loads salespeople from the Postgres {@code salespeople} table.
+ * Loads and adds salespeople in the Postgres {@code salespeople} table.
  *
- * <p>It implements two small interfaces, so each caller only sees the method it
+ * <p>It implements three small interfaces, so each caller only sees the method it
  * needs. Each call opens its own connection and closes it before returning.
  */
 public final class JdbcSalespersonRepository
-        implements SalespersonRepository, SalespersonDirectory {
+        implements SalespersonRepository, SalespersonDirectory, SalespersonWriter {
     private static final String FIND_BY_ID = """
             select id, name, plan_code, monthly_quota
             from salespeople
@@ -29,6 +29,11 @@ public final class JdbcSalespersonRepository
             select id, name, plan_code, monthly_quota
             from salespeople
             order by name, id
+            """;
+
+    private static final String INSERT = """
+            insert into salespeople (id, name, plan_code, monthly_quota)
+            values (?, ?, ?, ?)
             """;
 
     private final ConnectionFactory connections;
@@ -75,6 +80,25 @@ public final class JdbcSalespersonRepository
             return salespeople;
         } catch (SQLException e) {
             throw new DataAccessException("Could not load salespeople", e);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @throws DataAccessException when the insert fails
+     */
+    @Override
+    public void add(Salesperson salesperson) {
+        try (Connection connection = connections.open();
+             PreparedStatement insert = connection.prepareStatement(INSERT)) {
+            insert.setString(1, salesperson.id());
+            insert.setString(2, salesperson.name());
+            insert.setString(3, salesperson.planCode());
+            insert.setBigDecimal(4, salesperson.monthlyQuota());
+            insert.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Could not add salesperson " + salesperson.name(), e);
         }
     }
 

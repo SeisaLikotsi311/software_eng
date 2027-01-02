@@ -12,6 +12,9 @@ import java.util.List;
  * only read them.
  */
 public interface StatementHistory {
+    /** How many statements the web page and the terminal show. */
+    int SCREEN_LIMIT = 50;
+
     /**
      * Returns the most recently saved statements for all salespeople, newest first.
      *

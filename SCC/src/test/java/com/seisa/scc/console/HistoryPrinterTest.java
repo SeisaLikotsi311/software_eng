@@ -21,8 +21,10 @@ class HistoryPrinterTest {
                 1, Instant.parse("2027-01-02T10:15:00Z"), SampleData.statement())));
 
         assertEquals(List.of(
-                "Saved             Salesperson           Month    Plan      Total payout",
-                "2027-01-02 12:15  Amina Dlamini         2026-12  TIERED         6340.00"), lines);
+                "Saved             Salesperson           Month    Plan    "
+                        + "          Base       Bonuses  Total payout",
+                "2027-01-02 12:15  Amina Dlamini         2026-12  TIERED  "
+                        + "       4840.00       1500.00       6340.00"), lines);
     }
 
     @Test
