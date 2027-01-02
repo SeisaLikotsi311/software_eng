@@ -18,7 +18,8 @@ import java.util.List;
  * Closes one month for one salesperson: load, calculate, save, then publish.
  *
  * <p>Each step belongs to another class; this one only puts them in order. It
- * depends on the repository interfaces, so it does not know about Postgres.
+ * depends on the repository interfaces, so it does not know about Postgres
+ * (Dependency Inversion).
  *
  * <p>Saving comes before publishing, so nobody is told about a payout that
  * failed to save.

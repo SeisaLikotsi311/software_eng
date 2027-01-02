@@ -10,6 +10,10 @@ import java.util.List;
  *
  * <p>Each bonus is its own rule. The calculator can apply zero, one, or several
  * bonuses and add their amounts. A bonus does not change the commission plan.
+ *
+ * <p>Each bonus is a Strategy, like a commission plan. The difference is that a
+ * run uses exactly one plan but any number of bonuses. This is not a Decorator,
+ * because a bonus returns its own amount and does not wrap another payout.
  */
 public interface Bonus {
     /**

@@ -21,7 +21,9 @@ import java.time.YearMonth;
  * Starts the Sales Commission Calculator.
  *
  * <p>This is the one place that creates the concrete classes and connects them.
- * Everything else receives what it needs through its constructor.
+ * Everything else receives what it needs from outside, mostly through its
+ * constructor, which is how Dependency Inversion works in practice: only this
+ * class knows that the data comes from Supabase.
  */
 public final class SccApplication {
     /** Salesperson inserted by {@code db/seed.sql}. */

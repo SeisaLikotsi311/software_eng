@@ -11,6 +11,10 @@ import java.math.BigDecimal;
  *
  * <p>Every plan receives the quota so they share one method. A plan that does
  * not use quota, such as flat rate, ignores that argument.
+ *
+ * <p>Liskov Substitution means every plan must keep the promise made by
+ * {@link #baseCommission}: accept any revenue and quota, and return an amount
+ * rounded to cents. That is why one plan can replace another safely.
  */
 public interface CommissionPlan {
     /**

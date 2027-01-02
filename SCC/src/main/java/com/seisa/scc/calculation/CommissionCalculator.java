@@ -16,10 +16,12 @@ import java.util.List;
  * <p>The calculator only coordinates. It sums the deals, asks the
  * {@link CommissionPlan} for base commission, asks each {@link Bonus} for its
  * amount, and assembles a {@link CommissionStatement}. It depends on the plan
- * and bonus interfaces, so a new plan or bonus needs no change here.
+ * and bonus interfaces (Dependency Inversion), so a new plan or bonus needs no
+ * change here (Open/Closed).
  *
  * <p>Loading deals, choosing the plan, printing, saving, and notifying belong
- * to other classes.
+ * to other classes (Single Responsibility). That also means this class can be
+ * tested without a database.
  */
 public final class CommissionCalculator {
     /** Starting value for sums; its scale makes an empty sum print as 0.00. */

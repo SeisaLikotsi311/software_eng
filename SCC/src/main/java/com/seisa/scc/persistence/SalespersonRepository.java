@@ -7,8 +7,9 @@ import java.util.Optional;
 /**
  * Loads salespeople from storage.
  *
- * <p>The calculator depends on this interface, not on JDBC or Supabase. The
- * Postgres implementation will live in its own class.
+ * <p>This is Dependency Inversion: {@code PayoutService} depends on this
+ * interface, not on JDBC or Supabase. {@link JdbcSalespersonRepository} is the
+ * Postgres implementation, and tests use an in-memory one.
  */
 public interface SalespersonRepository {
     /**

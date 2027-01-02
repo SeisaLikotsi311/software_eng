@@ -42,7 +42,8 @@ public record CommissionStatement(
     }
 
     /**
-     * Assembles a {@link CommissionStatement} one named value at a time.
+     * Assembles a {@link CommissionStatement} one named value at a time. This is
+     * the Builder pattern.
      *
      * <p>Every value is required. The total has no setter: {@link #build()}
      * derives it, so a built statement always adds up.

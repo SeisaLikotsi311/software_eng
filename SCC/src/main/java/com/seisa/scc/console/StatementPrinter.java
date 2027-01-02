@@ -9,7 +9,8 @@ import java.math.BigDecimal;
  * Prints a {@link CommissionStatement} as aligned text.
  *
  * <p>This class only decides how a statement looks. Every number comes from the
- * statement, so changing the layout cannot change a payout.
+ * statement, so changing the layout cannot change a payout (Single
+ * Responsibility).
  */
 public final class StatementPrinter {
     private final PrintStream out;
